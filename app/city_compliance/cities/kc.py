@@ -33,6 +33,12 @@ _CACHE_TTL = 900
 _cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
 
+def _is_violation_resolved(row: dict[str, Any]) -> bool:
+    status = str(row.get("vio_status") or "").strip().lower()
+    resolved = str(row.get("date_resolved") or "").strip()
+    return status == "in compliance" and bool(resolved)
+
+
 async def check_property(address: str) -> dict[str, Any]:
     key = address.strip().upper()
     hit = _cache.get(key)
@@ -55,6 +61,12 @@ async def check_property(address: str) -> dict[str, Any]:
         rows = await task_strict
         if not rows:
             rows = await task_fallback
+        ordered_rows = [
+            r for r in rows if not _is_violation_resolved(r)
+        ] + [
+            r for r in rows if _is_violation_resolved(r)
+        ]
+        recent_rows = ordered_rows[:25]
         recent = [
             {
                 "violation_id": r.get("violationid"),
@@ -70,15 +82,21 @@ async def check_property(address: str) -> dict[str, Any]:
                 "date_to_comply": r.get("date_to_comply"),
                 "date_resolved": r.get("date_resolved"),
             }
-            for r in rows[:25]
+            for r in recent_rows
         ]
-        verdict = "violations_open" if recent else "no_open_violations"
+        open_count = sum(1 for r in recent_rows if not _is_violation_resolved(r))
+        if open_count > 0:
+            verdict = "violations_open"
+        elif rows:
+            verdict = "violations_closed_only"
+        else:
+            verdict = "no_open_violations"
         report = base_report(
             city=SPEC,
             address=address,
             compliance_verdict=verdict,
             registrations=[],
-            violations={"total": len(rows), "recent": recent, "open_count": len(recent)},
+            violations={"total": len(rows), "recent": recent, "open_count": open_count},
             sources=[source_url(PORTAL, RESOURCE)],
             extra={"product_scope": "open_exterior_building_violations"},
         )
