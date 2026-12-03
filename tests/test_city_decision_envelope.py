@@ -287,3 +287,137 @@ def test_sample_route_includes_decision_fields(
     report = response.json()["report"]
     assert report["verdict"] == VERDICT_LICENSED
     assert report["open_violations_count"] == 0
+
+
+def test_open_violation_count_fallback_excludes_dismissed() -> None:
+    report = {
+        "violation_cases": {
+            "total": 2,
+            "recent": [
+                {"status": "VIOLATION DISMISSED"},
+                {"status": "VIOLATION CLOSED"},
+            ],
+        }
+    }
+    assert decision.open_violation_count(report) == 0
+
+
+@pytest.mark.asyncio
+async def test_nyc_closed_and_dismissed_violations_yield_licensed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.city_compliance.cities import nyc
+
+    nyc._cache.clear()
+
+    async def fake_soda(base, resource, *, where=None, order=None, limit=20, **kwargs):
+        if resource == nyc.REG_ID:
+            return [
+                {
+                    "buildingid": "271859",
+                    "registrationid": "825850",
+                    "boro": "BROOKLYN",
+                    "housenumber": "787",
+                    "streetname": "EAST 56 STREET",
+                }
+            ]
+        return [
+            {
+                "violationid": "18454217",
+                "violationstatus": "Close",
+                "currentstatus": "VIOLATION DISMISSED",
+                "boro": "BROOKLYN",
+                "housenumber": "787",
+                "streetname": "EAST 56 STREET",
+            },
+            {
+                "violationid": "18454218",
+                "currentstatus": "VIOLATION CLOSED",
+                "boro": "BROOKLYN",
+                "housenumber": "787",
+                "streetname": "EAST 56 STREET",
+            },
+        ]
+
+    monkeypatch.setattr(nyc, "soda_get", fake_soda)
+    raw = await nyc.check_property("787 EAST 56 STREET BROOKLYN")
+    out = publish.prepare_city_report(
+        raw, spec=nyc.SPEC, address_fallback="787 EAST 56 STREET BROOKLYN"
+    )
+    assert raw["compliance_verdict"] == "registered_clean"
+    assert out["verdict"] == VERDICT_LICENSED
+    assert out["open_violations_count"] == 0
+    assert out["violation_cases_total"] == 2
+    assert raw["violation_cases"]["recent"][0]["violation_status"] == "Close"
+
+
+@pytest.mark.asyncio
+async def test_nyc_open_violation_yields_violations_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.city_compliance.cities import nyc
+
+    nyc._cache.clear()
+
+    async def fake_soda(base, resource, *, where=None, order=None, limit=20, **kwargs):
+        if resource == nyc.REG_ID:
+            return [
+                {
+                    "buildingid": "271859",
+                    "registrationid": "825850",
+                    "boro": "BROOKLYN",
+                    "housenumber": "787",
+                    "streetname": "EAST 56 STREET",
+                }
+            ]
+        return [
+            {
+                "violationid": "18454217",
+                "violationstatus": "Close",
+                "currentstatus": "VIOLATION DISMISSED",
+            },
+            {
+                "violationid": "18454219",
+                "violationstatus": "Open",
+                "currentstatus": "NOV SENT OUT",
+            },
+        ]
+
+    monkeypatch.setattr(nyc, "soda_get", fake_soda)
+    raw = await nyc.check_property("787 EAST 56 STREET BROOKLYN")
+    out = publish.prepare_city_report(
+        raw, spec=nyc.SPEC, address_fallback="787 EAST 56 STREET BROOKLYN"
+    )
+    assert raw["compliance_verdict"] == "registered_with_violations"
+    assert out["verdict"] == VERDICT_VIOLATIONS_OPEN
+    assert out["open_violations_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_nyc_unregistered_closed_only_is_not_violations_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.city_compliance.cities import nyc
+
+    nyc._cache.clear()
+
+    async def fake_soda(base, resource, *, where=None, order=None, limit=20, **kwargs):
+        if resource == nyc.REG_ID:
+            return []
+        return [
+            {
+                "violationid": "18454217",
+                "violationstatus": "Close",
+                "currentstatus": "VIOLATION DISMISSED",
+            }
+        ]
+
+    monkeypatch.setattr(nyc, "soda_get", fake_soda)
+    raw = await nyc.check_property("999 FAKE STREET BROOKLYN")
+    out = publish.prepare_city_report(
+        raw, spec=nyc.SPEC, address_fallback="999 FAKE STREET BROOKLYN"
+    )
+    assert raw["compliance_verdict"] == "unregistered"
+    assert out["verdict"] == VERDICT_NOT_LICENSED
+    assert out["open_violations_count"] == 0
+    assert out["violation_cases_total"] == 1

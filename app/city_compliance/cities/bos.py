@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 from app.city_compliance.ckan import datastore_search, resource_page
 from app.city_compliance import outcome_copy
 from app.city_compliance.models import CitySpec, base_report
+from app.city_compliance.tasks import settle_fetch_tasks
 
 PORTAL = "https://data.boston.gov"
 RESOURCE_ID = "800a2663-1d6a-46e7-9356-bedb70f5332c"
@@ -90,7 +92,6 @@ async def check_property(address: str) -> dict[str, Any]:
             extra={"parse_error": "need number + street, e.g. 302 Sumner ST"},
         )
 
-    import asyncio
     task_strict = asyncio.create_task(datastore_search(
         PORTAL,
         RESOURCE_ID,
@@ -100,53 +101,55 @@ async def check_property(address: str) -> dict[str, Any]:
     task_fallback = asyncio.create_task(datastore_search(
         PORTAL, RESOURCE_ID, q=f"{num} {street}", limit=40
     ))
+    try:
+        rows = await task_strict
+        if not rows:
+            # Case-insensitive-ish fallback via free text
+            fallback_rows = await task_fallback
+            rows = [
+                r
+                for r in fallback_rows
+                if str(r.get("violation_stno") or "") == num
+                and street.upper() in str(r.get("violation_street") or "").upper()
+            ]
 
-    rows = await task_strict
-    if not rows:
-        # Case-insensitive-ish fallback via free text
-        fallback_rows = await task_fallback
-        rows = [
-            r
-            for r in fallback_rows
-            if str(r.get("violation_stno") or "") == num
-            and street.upper() in str(r.get("violation_street") or "").upper()
+        recent = [
+            {
+                "case_no": r.get("case_no"),
+                "status": r.get("status"),
+                "code": r.get("code"),
+                "description": r.get("description"),
+                "street_number": r.get("violation_stno"),
+                "street": r.get("violation_street"),
+                "suffix": r.get("violation_suffix"),
+                "city": r.get("violation_city"),
+                "zip": r.get("violation_zip"),
+                "status_dttm": r.get("status_dttm"),
+                "sam_id": r.get("sam_id"),
+            }
+            for r in rows[:25]
         ]
+        openish = [v for v in recent if (v.get("status") or "").lower() not in {"closed", "close"}]
+        if openish:
+            verdict = "violations_open"
+        elif recent:
+            verdict = "violations_closed_only"
+        else:
+            verdict = "no_violations_found"
 
-    recent = [
-        {
-            "case_no": r.get("case_no"),
-            "status": r.get("status"),
-            "code": r.get("code"),
-            "description": r.get("description"),
-            "street_number": r.get("violation_stno"),
-            "street": r.get("violation_street"),
-            "suffix": r.get("violation_suffix"),
-            "city": r.get("violation_city"),
-            "zip": r.get("violation_zip"),
-            "status_dttm": r.get("status_dttm"),
-            "sam_id": r.get("sam_id"),
-        }
-        for r in rows[:25]
-    ]
-    openish = [v for v in recent if (v.get("status") or "").lower() not in {"closed", "close"}]
-    if openish:
-        verdict = "violations_open"
-    elif recent:
-        verdict = "violations_closed_only"
-    else:
-        verdict = "no_violations_found"
-
-    report = base_report(
-        city=SPEC,
-        address=address,
-        compliance_verdict=verdict,
-        registrations=[],
-        violations={"total": len(rows), "recent": recent, "open_count": len(openish)},
-        sources=[resource_page(PORTAL, DATASET_SLUG)],
-        extra={"product_scope": "building_property_violations", "parsed": {"number": num, "street": street}},
-    )
-    _cache[key] = (time.monotonic(), report)
-    return report
+        report = base_report(
+            city=SPEC,
+            address=address,
+            compliance_verdict=verdict,
+            registrations=[],
+            violations={"total": len(rows), "recent": recent, "open_count": len(openish)},
+            sources=[resource_page(PORTAL, DATASET_SLUG)],
+            extra={"product_scope": "building_property_violations", "parsed": {"number": num, "street": street}},
+        )
+        _cache[key] = (time.monotonic(), report)
+        return report
+    finally:
+        await asyncio.shield(settle_fetch_tasks(task_strict, task_fallback))
 
 
 def discovery_output_example() -> dict[str, Any]:

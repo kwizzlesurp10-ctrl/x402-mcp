@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from typing import Any
 
 from app.city_compliance import outcome_copy
 from app.city_compliance.models import CitySpec, base_report
 from app.city_compliance.socrata import address_like_clause, soda_get, source_url
+from app.city_compliance.tasks import settle_fetch_tasks
 
 PORTAL = "https://data.kcmo.org"
 RESOURCE = "w5nm-8qv8"  # Open violations - exterior building issues
@@ -37,7 +39,6 @@ async def check_property(address: str) -> dict[str, Any]:
     if hit and time.monotonic() - hit[0] <= _CACHE_TTL:
         return hit[1]
 
-    import asyncio
     task_strict = asyncio.create_task(soda_get(
         PORTAL,
         RESOURCE,
@@ -50,39 +51,41 @@ async def check_property(address: str) -> dict[str, Any]:
         where=address_like_clause("full_address", address),
         limit=40,
     ))
-
-    rows = await task_strict
-    if not rows:
-        rows = await task_fallback
-    recent = [
-        {
-            "violation_id": r.get("violationid"),
-            "case_number": r.get("casenumber"),
-            "case_status": r.get("case_status"),
-            "street_address": r.get("street_address") or r.get("full_address"),
-            "postal_code": r.get("postalcode"),
-            "chapter": r.get("chapter"),
-            "ordinance": r.get("ordinance"),
-            "description": r.get("description"),
-            "vio_status": r.get("vio_status"),
-            "corrective_action": r.get("correctiveaction"),
-            "date_to_comply": r.get("date_to_comply"),
-            "date_resolved": r.get("date_resolved"),
-        }
-        for r in rows[:25]
-    ]
-    verdict = "violations_open" if recent else "no_open_violations"
-    report = base_report(
-        city=SPEC,
-        address=address,
-        compliance_verdict=verdict,
-        registrations=[],
-        violations={"total": len(rows), "recent": recent, "open_count": len(recent)},
-        sources=[source_url(PORTAL, RESOURCE)],
-        extra={"product_scope": "open_exterior_building_violations"},
-    )
-    _cache[key] = (time.monotonic(), report)
-    return report
+    try:
+        rows = await task_strict
+        if not rows:
+            rows = await task_fallback
+        recent = [
+            {
+                "violation_id": r.get("violationid"),
+                "case_number": r.get("casenumber"),
+                "case_status": r.get("case_status"),
+                "street_address": r.get("street_address") or r.get("full_address"),
+                "postal_code": r.get("postalcode"),
+                "chapter": r.get("chapter"),
+                "ordinance": r.get("ordinance"),
+                "description": r.get("description"),
+                "vio_status": r.get("vio_status"),
+                "corrective_action": r.get("correctiveaction"),
+                "date_to_comply": r.get("date_to_comply"),
+                "date_resolved": r.get("date_resolved"),
+            }
+            for r in rows[:25]
+        ]
+        verdict = "violations_open" if recent else "no_open_violations"
+        report = base_report(
+            city=SPEC,
+            address=address,
+            compliance_verdict=verdict,
+            registrations=[],
+            violations={"total": len(rows), "recent": recent, "open_count": len(recent)},
+            sources=[source_url(PORTAL, RESOURCE)],
+            extra={"product_scope": "open_exterior_building_violations"},
+        )
+        _cache[key] = (time.monotonic(), report)
+        return report
+    finally:
+        await asyncio.shield(settle_fetch_tasks(task_strict, task_fallback))
 
 
 def discovery_output_example() -> dict[str, Any]:
