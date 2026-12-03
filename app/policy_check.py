@@ -26,7 +26,11 @@ from app.commerce_payment import expected_usdc_asset
 from app.config import settings
 from app.discovery_schemas import POLICY_CHECK_BODY_SCHEMA
 from app.models import BuildSellerRequirementsInput
-from app.x402_services import _clamp_description, build_seller_requirements
+from app.x402_services import (
+    _clamp_description,
+    build_seller_requirements,
+    resolve_revenue_network,
+)
 
 log = logging.getLogger("policy_check")
 
@@ -617,9 +621,14 @@ def price_string() -> str:
     return settings.policy_check_price
 
 
+def own_fee_network() -> str:
+    """Canonical network for this service's own policy-check fee challenge and settlement."""
+    return resolve_revenue_network()
+
+
 def build_payment_required_header() -> str:
     """Server-authored challenge for **this** service fee (analysis delivery)."""
-    network = settings.x402_default_network.split(",")[0].strip()
+    network = own_fee_network()
     price = price_string()
     res = resource_url()
     tags = list(SERVICE_TAGS)
