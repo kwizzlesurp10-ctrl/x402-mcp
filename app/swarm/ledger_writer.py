@@ -10,10 +10,13 @@ so tests can redirect storage via monkeypatch.
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime
 from typing import Any
 
 from app import ledger_io
+
+log = logging.getLogger("x402")
 
 
 def _atomic(amount_usdc: float) -> int:
@@ -26,6 +29,19 @@ def _append(name: str, row: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("ledger name must be spend or revenue")
 
     from app import ledger_store as store_module
+
+    if name == "revenue":
+        # Fake/test tx ids and non-mainnet rows never reach the production
+        # (Redis) ledger. The row is returned flagged instead of raising so a
+        # settled sale's response path is never broken by bookkeeping.
+        from app.ledger_quality import new_revenue_row_problem
+
+        problem = new_revenue_row_problem(
+            row, production_store=store_module.ledger_store is not None
+        )
+        if problem:
+            log.warning("revenue row rejected from production ledger: %s", problem)
+            return {**row, "rejected": problem}
 
     if store_module.ledger_store is not None:
         written = store_module.ledger_store.append(name, row)
@@ -100,6 +116,9 @@ def record_revenue(
     tx: str | None = None,
     settled: bool = True,
     payer: str | None = None,
+    request_input: Any | None = None,
+    response_body: Any | None = None,
+    delivery_route: str | None = None,
 ) -> dict[str, Any]:
     """Record a realized composite sale (sell side / revenue).
 
@@ -109,6 +128,20 @@ def record_revenue(
     listing, which `agent_id` cannot do (it's a seller/product label, not a
     buyer identity).
     """
+    delivery_ref: str | None = None
+    if response_body is not None and tx:
+        from app import delivery_store
+
+        delivery_ref = delivery_store.try_record_delivery(
+            tx=str(tx),
+            route=delivery_route or product_id,
+            product_id=product_id,
+            amount_usdc=amount_usdc,
+            payer=payer,
+            request_input=request_input if request_input is not None else {},
+            response_body=response_body,
+        )
+
     row = {
         "ts": datetime.now(UTC).isoformat(),
         "kind": "revenue",
@@ -122,4 +155,6 @@ def record_revenue(
         "run_id": run_id,
         "payer": payer.lower() if payer else None,
     }
+    if delivery_ref:
+        row["delivery_ref"] = delivery_ref
     return _append("revenue", row)
