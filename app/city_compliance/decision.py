@@ -120,7 +120,11 @@ def open_violation_count(report: dict[str, Any]) -> int | None:
                 )
             ).lower()
             if any(tok in status for tok in ("open", "enforce", "active", "violation")):
-                if "closed" not in status and "abate" not in status:
+                if (
+                    "closed" not in status
+                    and "abate" not in status
+                    and "dismiss" not in status
+                ):
                     openish += 1
         return openish if openish else 0
     total = viol.get("total")
