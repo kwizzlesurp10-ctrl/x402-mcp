@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 from x402.http import encode_payment_required_header
 from x402.schemas import PaymentRequired, PaymentRequirements
 
-from app import policy_check
+from app import challenge_cache, policy_check
+from app.commerce_payment import clear_commerce_challenges
 from app.config import settings
 from app.main import app
 
@@ -34,7 +35,16 @@ def _merchant_header() -> str:
 @pytest.fixture
 def policy_on(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "policy_check_enabled", True)
+    monkeypatch.setattr(settings, "revenue_network", "eip155:84532")
+    monkeypatch.setattr(settings, "x402_default_network", "eip155:84532")
+    monkeypatch.setattr(settings, "cdp_api_key_id", None)
+    monkeypatch.setattr(settings, "cdp_api_key_secret", None)
     assert settings.x402_pay_to_address
+    challenge_cache.clear()
+    clear_commerce_challenges()
+    yield
+    challenge_cache.clear()
+    clear_commerce_challenges()
 
 
 def test_unpaid_returns_402_with_payment_required(policy_on: None) -> None:
