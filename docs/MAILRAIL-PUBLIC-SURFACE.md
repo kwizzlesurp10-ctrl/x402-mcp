@@ -11,7 +11,7 @@ Unauthenticated clients could:
 - `GET /mailrail/ledger` and `GET /mailrail/inbox` and dump those messages.
 - `POST /mailrail/inbound` without a token.
 
-That is open-relay + inbox disclosure on a public seller host. **Do not list these on Smithery.**
+That is open-relay + inbox disclosure on a public seller host. **Do not expose these on the public MCP server.**
 
 ## Decision
 
@@ -22,10 +22,11 @@ That is open-relay + inbox disclosure on a public seller host. **Do not list the
 | `GET /mailrail/ledger` / `inbox` / `stats` | No | Same postmaster gate |
 | `GET /agent/mailrail` | Card only (`public: false`) | No token. No message bodies. |
 | `GET /mailrail/health` | Yes, readiness only | `enabled` and `provider`. No admin recipient, from-address, or key flags. |
+| `POST /mailrail/webhooks/agentmail` | Yes (AgentMail only) | Svix signature via `MAILRAIL_AGENTMAIL_WEBHOOK_SECRET`. Ingests `message.received` into the same inbound ledger as operator POST. |
 | Internal `mailrail.send_agent_mail` from settlement code | Yes (server-side) | Not an HTTP/MCP public tool |
 
-The seller sets `MAILRAIL_ENABLED=true` and `MAILRAIL_PROVIDER=mock`. Mock records mail and does not call Resend or a webhook. Do not put `MAILRAIL_API_KEY`, `MAILRAIL_WEBHOOK_URL`, or `GITHUB_TOKEN` in `render.yaml`.
+Production uses `MAILRAIL_PROVIDER=agentmail` with `MAILRAIL_FROM_ADDRESS` set to the AgentMail inbox address. Do not commit `MAILRAIL_API_KEY`, `MAILRAIL_AGENTMAIL_WEBHOOK_SECRET`, `MAILRAIL_WEBHOOK_URL`, or `GITHUB_TOKEN` in `render.yaml`.
 
-Public Smithery catalog is x402 / commerce / swarm / pulse / ops / city only.
+Public Streamable HTTP catalog (https://x402-mcp.onrender.com/mcp) is x402 / commerce / swarm / pulse / ops / city only.
 
 Operator MailRail stays in-process for receipts. External ingest requires `OPERATOR_TOKEN` and the postmaster agent id.

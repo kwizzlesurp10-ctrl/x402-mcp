@@ -72,8 +72,10 @@ def test_a2a_tasks_get_round_trip() -> None:
         },
     )
     task_id = send.json()["result"]["id"]
+    cap = send.json()["result"]["capabilityToken"]
     got = client.post(
         "/a2a",
+        headers={"X-A2A-Task-Capability": cap},
         json={
             "jsonrpc": "2.0",
             "id": "2",
@@ -105,8 +107,10 @@ def test_a2a_tasks_cancel() -> None:
         },
     )
     task_id = send.json()["result"]["id"]
+    cap = send.json()["result"]["capabilityToken"]
     canceled = client.post(
         "/a2a",
+        headers={"X-A2A-Task-Capability": cap},
         json={
             "jsonrpc": "2.0",
             "id": "3",
@@ -115,6 +119,18 @@ def test_a2a_tasks_cancel() -> None:
         },
     )
     assert canceled.json()["result"]["status"]["state"] == "canceled"
+
+
+def test_legacy_extension_uri_still_activates() -> None:
+    from app.agent_surface import A2A_X402_LEGACY_EXTENSION_URI
+    from app.a2a_rpc import extension_activation_response_headers
+
+    assert extension_activation_response_headers(A2A_X402_LEGACY_EXTENSION_URI) == {
+        "X-A2A-Extensions": A2A_X402_LEGACY_EXTENSION_URI
+    }
+    assert extension_activation_response_headers(A2A_X402_EXTENSION_URI) == {
+        "X-A2A-Extensions": A2A_X402_EXTENSION_URI
+    }
 
 
 def test_agent_card_points_at_a2a_jsonrpc() -> None:
@@ -131,11 +147,20 @@ def test_well_known_x402_lists_property_due_diligence_agent() -> None:
 
 
 def test_mcp_redirect_respects_forwarded_proto() -> None:
-    resp = client.post(
-        "/mcp",
-        headers={"X-Forwarded-Proto": "https", "Host": "x402-mcp.onrender.com"},
-        follow_redirects=False,
-    )
+    # /mcp itself is now served directly (McpBarePathAliasMiddleware), so use
+    # the trailing-slash form, which still redirects to /mcp/mcp.
+    # X-Forwarded-Proto is honoured only from a trusted proxy (TRUSTED_PROXIES).
+    from app import main as _main
+
+    _main.set_trusted_proxies(["testclient"])
+    try:
+        resp = client.post(
+            "/mcp/mcp/",
+            headers={"X-Forwarded-Proto": "https", "Host": "x402-mcp.onrender.com"},
+            follow_redirects=False,
+        )
+    finally:
+        _main.set_trusted_proxies([])
     if resp.status_code in {307, 308}:
         location = resp.headers.get("location", "")
         assert location.startswith("https://"), location

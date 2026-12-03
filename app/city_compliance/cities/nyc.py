@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 from typing import Any
 
+from app.city_compliance import outcome_copy
 from app.city_compliance.models import CitySpec, base_report
 from app.city_compliance.socrata import escape_soda, soda_get, source_url
+from app.city_compliance.tasks import settle_fetch_tasks
 
 PORTAL = "https://data.cityofnewyork.us"
 REG_ID = "tesw-yqqr"  # Multiple Dwelling Registrations
@@ -19,14 +22,7 @@ SPEC = CitySpec(
     state="NY",
     service_name="NYC HPD Violations Address",
     tags=("nyc", "hpd", "violations", "housing", "diligence"),
-    description=(
-        "NYC HPD violations address check: is this property licensed / HPD-"
-        "registered, and are there open Housing Maintenance Code violations? "
-        "Property due diligence agent for New York City multi-dwelling housing "
-        "compliance open data. GET ?address= (house + street, optional borough) "
-        "→ registration window, BIN/block/lot, recent HMC violations JSON. "
-        "Tenant screening, landlord DD."
-    ),
+    description=outcome_copy.paid_route_description(code="nyc", name="New York City"),
     sample_address="787 EAST 56 STREET BROOKLYN",
     sample_note=(
         "Free fixed-address sample of NYC HPD registration + HMC violation join. "
@@ -51,6 +47,27 @@ _BORO_HINTS = {
     "STATEN ISLAND": "STATEN ISLAND",
     "SI": "STATEN ISLAND",
 }
+
+
+_CLOSED_STATUS_TOKENS = ("CLOSED", "DISMISSED")
+
+
+def _is_violation_open(row: dict[str, Any]) -> bool:
+    """Return True unless NYC HPD marks the violation closed or dismissed.
+
+    NYC ``wvxf-dwi5`` provides ``violationstatus`` (canonical ``"Open"``/``"Close"``)
+    alongside ``currentstatus`` (detailed strings like ``"VIOLATION CLOSED"`` or
+    ``"VIOLATION DISMISSED"``). Prefer ``violationstatus`` when present.
+    """
+    canon = str(row.get("violationstatus") or "").strip().upper()
+    if canon in {"CLOSE", "CLOSED", "DISMISSED"}:
+        return False
+    if canon == "OPEN":
+        return True
+    detail = str(row.get("currentstatus") or row.get("status") or "").strip().upper()
+    if detail == "CLOSE" or any(tok in detail for tok in _CLOSED_STATUS_TOKENS):
+        return False
+    return True
 
 
 def _parse_address(address: str) -> tuple[str, str, str | None]:
@@ -92,8 +109,6 @@ async def check_property(address: str) -> dict[str, Any]:
         )
         return report
 
-    import asyncio
-
     where_parts = [f"upper(streetname)='{escape_soda(street)}'"]
     if house:
         where_parts.append(f"housenumber='{escape_soda(house.split()[0])}'")
@@ -112,82 +127,84 @@ async def check_property(address: str) -> dict[str, Any]:
         vwhere += f" AND upper(boro)='{escape_soda(boro)}'"
     viol_fallback_task = asyncio.create_task(soda_get(PORTAL, VIOL_ID, where=vwhere, order="inspectiondate DESC", limit=25))
 
-    regs = await regs_task
-    if not regs and regs2_task:
-        regs = await regs2_task
+    try:
+        regs = await regs_task
+        if not regs and regs2_task:
+            regs = await regs2_task
 
-    building_ids = sorted({str(r["buildingid"]) for r in regs if r.get("buildingid")})
-    viol_rows: list[dict[str, Any]] = []
-    if building_ids:
-        # SODA IN list
-        ids = ", ".join(f"'{escape_soda(b)}'" for b in building_ids[:10])
-        viol_rows = await soda_get(
-            PORTAL,
-            VIOL_ID,
-            where=f"buildingid in ({ids})",
-            order="inspectiondate DESC",
-            limit=50,
+        building_ids = sorted({str(r["buildingid"]) for r in regs if r.get("buildingid")})
+        viol_rows: list[dict[str, Any]] = []
+        if building_ids:
+            # SODA IN list
+            ids = ", ".join(f"'{escape_soda(b)}'" for b in building_ids[:10])
+            viol_rows = await soda_get(
+                PORTAL,
+                VIOL_ID,
+                where=f"buildingid in ({ids})",
+                order="inspectiondate DESC",
+                limit=50,
+            )
+        else:
+            # Address-only violation probe when unregistered
+            viol_rows = await viol_fallback_task
+
+        registrations = [
+            {
+                "registration_id": r.get("registrationid"),
+                "building_id": r.get("buildingid"),
+                "borough": r.get("boro"),
+                "house_number": r.get("housenumber"),
+                "street": r.get("streetname"),
+                "zip": r.get("zip"),
+                "bin": r.get("bin"),
+                "block": r.get("block"),
+                "lot": r.get("lot"),
+                "last_registration_date": r.get("lastregistrationdate"),
+                "registration_end_date": r.get("registrationenddate"),
+            }
+            for r in regs
+        ]
+        recent = [
+            {
+                "violation_id": v.get("violationid"),
+                "class": v.get("class"),
+                "inspection_date": v.get("inspectiondate"),
+                "apartment": v.get("apartment"),
+                "status": v.get("currentstatus") or v.get("violationstatus"),
+                "violation_status": v.get("violationstatus"),
+                "description": v.get("novdescription") or v.get("description"),
+                "borough": v.get("boro"),
+                "house_number": v.get("housenumber"),
+                "street": v.get("streetname"),
+            }
+            for v in viol_rows[:15]
+        ]
+        openish = [v for v in viol_rows if _is_violation_open(v)]
+
+        if registrations and openish:
+            verdict = "registered_with_violations"
+        elif registrations:
+            verdict = "registered_clean"
+        elif openish:
+            verdict = "unregistered_with_violations"
+        else:
+            verdict = "unregistered"
+
+        report = base_report(
+            city=SPEC,
+            address=address,
+            compliance_verdict=verdict,
+            registrations=registrations,
+            violations={"total": len(viol_rows), "recent": recent, "openish_count": len(openish)},
+            sources=[source_url(PORTAL, REG_ID), source_url(PORTAL, VIOL_ID)],
+            extra={"parsed": {"house_number": house, "street": street, "borough": boro}},
         )
-    else:
-        # Address-only violation probe when unregistered
-        viol_rows = await viol_fallback_task
-
-    registrations = [
-        {
-            "registration_id": r.get("registrationid"),
-            "building_id": r.get("buildingid"),
-            "borough": r.get("boro"),
-            "house_number": r.get("housenumber"),
-            "street": r.get("streetname"),
-            "zip": r.get("zip"),
-            "bin": r.get("bin"),
-            "block": r.get("block"),
-            "lot": r.get("lot"),
-            "last_registration_date": r.get("lastregistrationdate"),
-            "registration_end_date": r.get("registrationenddate"),
-        }
-        for r in regs
-    ]
-    recent = [
-        {
-            "violation_id": v.get("violationid"),
-            "class": v.get("class"),
-            "inspection_date": v.get("inspectiondate"),
-            "apartment": v.get("apartment"),
-            "status": v.get("currentstatus") or v.get("violationstatus"),
-            "description": v.get("novdescription") or v.get("description"),
-            "borough": v.get("boro"),
-            "house_number": v.get("housenumber"),
-            "street": v.get("streetname"),
-        }
-        for v in viol_rows[:15]
-    ]
-    openish = [
-        v
-        for v in recent
-        if (v.get("status") or "").upper() not in {"CLOSE", "CLOSED", "DISMISSED"}
-    ]
-
-    if registrations and openish:
-        verdict = "registered_with_violations"
-    elif registrations:
-        verdict = "registered_clean"
-    elif viol_rows:
-        verdict = "unregistered_with_violations"
-    else:
-        verdict = "unregistered"
-
-    report = base_report(
-        city=SPEC,
-        address=address,
-        compliance_verdict=verdict,
-        registrations=registrations,
-        violations={"total": len(viol_rows), "recent": recent, "openish_count": len(openish)},
-        sources=[source_url(PORTAL, REG_ID), source_url(PORTAL, VIOL_ID)],
-        extra={"parsed": {"house_number": house, "street": street, "borough": boro}},
-    )
-    _cache[key] = (time.monotonic(), report)
-    return report
+        _cache[key] = (time.monotonic(), report)
+        return report
+    finally:
+        await asyncio.shield(
+            settle_fetch_tasks(regs_task, regs2_task, viol_fallback_task)
+        )
 
 
 def discovery_output_example() -> dict[str, Any]:

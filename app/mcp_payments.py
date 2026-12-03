@@ -34,11 +34,9 @@ def get_mcp_resource_server() -> Any:
 
 
 def _city_check_description() -> str:
-    return (
-        "Paid US city property compliance check (MCP seller). "
-        f"Price: {settings.city_network_price} per call (x402, USDC on Base). "
-        "Use city.sample first for a free fixed-address shape check."
-    )
+    from app.city_compliance import outcome_copy
+
+    return outcome_copy.mcp_city_check_blurb()
 
 
 def _city_check_bazaar_extensions() -> dict[str, Any]:
@@ -48,8 +46,10 @@ def _city_check_bazaar_extensions() -> dict[str, Any]:
         declare_mcp_discovery_extension,
     )
 
+    from app.city_compliance import publish
+
     mn = registry.get_city("mn")
-    output_example = mn.discovery_output_example()
+    output_example = publish.discovery_output_example(mn)
     return declare_mcp_discovery_extension(
         DeclareMcpDiscoveryConfig(
             tool_name="city.check",
@@ -144,6 +144,9 @@ def _record_city_check_settlement(ctx: Any) -> None:
 
         from app.swarm import ledger_writer
 
+        from app.delivery_store import take_pending_delivery_body
+
+        response_body = take_pending_delivery_body()
         ledger_writer.record_revenue(
             agent_id=product_id,
             amount_usdc=amount,
@@ -155,6 +158,9 @@ def _record_city_check_settlement(ctx: Any) -> None:
             product_id=product_id,
             tx=str(tx) if tx else None,
             payer=str(payer) if payer else None,
+            request_input=dict(getattr(ctx, "arguments", None) or {}),
+            response_body=response_body,
+            delivery_route="mcp:city.check",
         )
     except Exception:
         log.warning("city.check MCP settlement ledger write failed", exc_info=True)
