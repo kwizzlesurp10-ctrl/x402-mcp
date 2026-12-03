@@ -567,7 +567,9 @@ def _skill_bindings() -> dict[str, SkillBinding]:
             validate_input=_policy_check_validate,
             execute=_policy_check_execute,
             record_revenue=_skill_record_revenue(
-                policy_check.PRODUCT_ID, policy_check.price_string()
+                policy_check.PRODUCT_ID,
+                policy_check.price_string(),
+                network=policy_check.own_fee_network(),
             ),
             payment_text="Payment is required for offline buyer payment-policy consistency analysis.",
         )
@@ -660,7 +662,12 @@ def _skill_bindings() -> dict[str, SkillBinding]:
     return bindings
 
 
-def _skill_record_revenue(product_id: str, price: str):
+def _skill_record_revenue(
+    product_id: str,
+    price: str,
+    *,
+    network: str | None = None,
+):
     def _rec(
         settlement: dict[str, Any],
         request_input: dict[str, Any],
@@ -675,6 +682,7 @@ def _skill_record_revenue(product_id: str, price: str):
             request_input=request_input,
             response_body=response_body,
             revenue_only=revenue_only,
+            network=network,
         )
 
     return _rec
@@ -688,6 +696,7 @@ def _record_product_revenue(
     request_input: dict[str, Any] | None = None,
     response_body: Any | None = None,
     revenue_only: bool = True,
+    network: str | None = None,
 ) -> None:
     try:
         from app.swarm import ledger_writer
@@ -700,7 +709,7 @@ def _record_product_revenue(
             ledger_writer.record_revenue(
                 agent_id=product_id,
                 amount_usdc=amount,
-                network=settings.x402_default_network,
+                network=network or settings.x402_default_network,
                 product_id=product_id,
                 tx=str(tx) if tx else None,
                 payer=payer,
@@ -1028,7 +1037,12 @@ async def _continue_paid_task(
         )
     binding = stored.get("binding")
     header = stored.get("payment_required_header")
-    network = settings.x402_default_network
+    if stored.get("skillId") == "buyer-payment-policy-check":
+        from app import policy_check as _pc
+
+        network = _pc.own_fee_network()
+    else:
+        network = settings.x402_default_network
 
     state = (stored.get("status") or {}).get("state")
     if state == "canceled":

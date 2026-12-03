@@ -57,7 +57,7 @@ def _402_body(payment_required: str) -> JSONResponse:
         "resource": policy_check.resource_url(),
         "product_id": policy_check.PRODUCT_ID,
         "price": policy_check.price_string(),
-        "network": settings.x402_default_network.split(",")[0].strip(),
+        "network": policy_check.own_fee_network(),
         "description": policy_check.clamped_description(),
         "method": "POST",
         "input_schema": {
@@ -277,7 +277,7 @@ async def policy_check_post(request: Request) -> JSONResponse:
         ledger_writer.record_revenue(
             agent_id=policy_check.PRODUCT_ID,
             amount_usdc=policy_check.parse_price_usdc(),
-            network=settings.x402_default_network.split(",")[0].strip(),
+            network=policy_check.own_fee_network(),
             product_id=policy_check.PRODUCT_ID,
             tx=str(tx) if tx else None,
             payer=str(payer) if payer else None,

@@ -782,7 +782,7 @@ async def handle_policy_check_mcp_tool(
         ledger_writer.record_revenue(
             agent_id=pc.PRODUCT_ID,
             amount_usdc=pc.parse_price_usdc(),
-            network=settings.x402_default_network.split(",")[0].strip(),
+            network=pc.own_fee_network(),
             product_id=pc.PRODUCT_ID,
             tx=str(tx) if tx else None,
             payer=str(st.get("payer") or "") or None,
