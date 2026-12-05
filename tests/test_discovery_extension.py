@@ -303,3 +303,55 @@ def test_purchase_endpoint_serves_discoverable_402(offline_facilitator, monkeypa
         == "https://x402.example.com/swarm/products/prod-disc-http/purchase"
     )
     assert "bazaar" in pr.extensions
+
+
+def test_dynamic_route_template_round_trips_through_facilitator(offline_facilitator):
+    """Dynamic routes emit top-level routeTemplate + input.pathParams and consolidate
+    under the canonical template path during facilitator extract_discovery_info."""
+    from x402.extensions.bazaar import (
+        extract_discovery_info,
+        validate_discovery_extension,
+    )
+    from x402.schemas import PaymentPayload
+    from app.discovery_schemas import ADDRESS_QUERY_SCHEMA, city_path_params_schema
+
+    concrete_url = "https://x402.example.com/us/nyc/property-check"
+    result = _build(
+        resource_url=concrete_url,
+        discovery_method="GET",
+        discovery_input_example={"address": "787 EAST 56 STREET BROOKLYN"},
+        discovery_input_schema=ADDRESS_QUERY_SCHEMA,
+        discovery_output_example={"city": "nyc", "compliance_verdict": "registered_clean"},
+        discovery_route_template="/us/:city_code/property-check",
+        discovery_path_params={"city_code": "nyc"},
+        discovery_path_params_schema=city_path_params_schema(["mn", "nyc", "nola"]),
+    )
+    pr = _decode(result["payment_required_header"])
+    bazaar = pr.extensions["bazaar"]
+
+    assert bazaar["routeTemplate"] == "/us/:city_code/property-check"
+    assert bazaar["info"]["input"]["pathParams"] == {"city_code": "nyc"}
+    assert validate_discovery_extension(bazaar).valid
+
+    payload = PaymentPayload(
+        payload={},
+        accepted=pr.accepts[0],
+        resource=pr.resource,
+        extensions=pr.extensions,
+    )
+    discovered = extract_discovery_info(payload, pr.accepts[0])
+    assert discovered is not None
+    assert discovered.resource_url == "https://x402.example.com/us/:city_code/property-check"
+    assert discovered.method == "GET"
+
+
+@pytest.mark.parametrize(
+    "bad_template",
+    ["us/:city_code/property-check", "/us/../admin", "https://evil.com/:city"],
+)
+def test_invalid_route_template_rejected(offline_facilitator, bad_template: str):
+    with pytest.raises(ValueError, match="invalid Bazaar routeTemplate"):
+        _build(
+            resource_url="https://x402.example.com/us/nyc/property-check",
+            discovery_route_template=bad_template,
+        )

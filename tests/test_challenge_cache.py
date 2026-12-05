@@ -132,6 +132,9 @@ def test_every_builder_input_is_covered_by_the_fingerprint() -> None:
         output_example={"licensed": True},
         service_name="MN Rental Compliance",
         service_tags=["minneapolis", "rental"],
+        route_template="/us/:city_code/property-check",
+        path_params={"city_code": "mn"},
+        path_params_schema={"type": "object", "properties": {"city_code": {"type": "string", "enum": ["mn"]}}},
     )
     baseline = challenge_cache.fingerprint(**base)
     for field, changed in (
@@ -149,6 +152,12 @@ def test_every_builder_input_is_covered_by_the_fingerprint() -> None:
         ("output_example", {"licensed": False}),
         ("service_name", "Other Service"),
         ("service_tags", ["base", "intelligence"]),
+        ("route_template", "/us/:city/property-check"),
+        ("path_params", {"city_code": "nyc"}),
+        (
+            "path_params_schema",
+            {"type": "object", "properties": {"city_code": {"type": "string", "enum": ["mn", "nyc"]}}},
+        ),
     ):
         assert challenge_cache.fingerprint(**{**base, field: changed}) != baseline, (
             f"changing {field} did not bust the challenge cache"

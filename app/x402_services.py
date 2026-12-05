@@ -701,6 +701,9 @@ def _build_discovery_extension(
     *,
     input_schema: dict[str, Any] | None = None,
     output_schema: dict[str, Any] | None = None,
+    route_template: str | None = None,
+    path_params: dict[str, str] | None = None,
+    path_params_schema: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the Bazaar discovery extension dict ({"bazaar": {info, schema}}).
 
@@ -713,7 +716,14 @@ def _build_discovery_extension(
     `schema` and the facilitator catalogs nothing.
     """
     from x402.extensions.bazaar import OutputConfig, declare_discovery_extension
+    from x402.extensions.bazaar.facilitator import _is_valid_route_template
     from x402.extensions.bazaar.types import BAZAAR, is_body_method
+
+    if route_template is not None and not _is_valid_route_template(route_template):
+        raise ValueError(
+            f"invalid Bazaar routeTemplate '{route_template}'; "
+            "must start with '/' using :param syntax without '..' or '://'"
+        )
 
     method = method.upper()
     out_schema = output_schema
@@ -725,12 +735,26 @@ def _build_discovery_extension(
     extension = declare_discovery_extension(
         input=input_example,
         input_schema=input_schema,
+        path_params_schema=path_params_schema,
         body_type="json" if is_body_method(method) else None,
         output=OutputConfig(example=output_example, schema=out_schema)
         if output_example is not None
         else None,
     )
-    extension[BAZAAR.key]["info"]["input"]["method"] = method
+    bazaar_ext = extension[BAZAAR.key]
+    bazaar_ext["info"]["input"]["method"] = method
+    if route_template:
+        bazaar_ext["routeTemplate"] = route_template
+        if path_params:
+            bazaar_ext["info"]["input"]["pathParams"] = dict(path_params)
+            input_props = (
+                bazaar_ext.get("schema", {})
+                .get("properties", {})
+                .get("input", {})
+                .get("properties")
+            )
+            if isinstance(input_props, dict) and "pathParams" not in input_props:
+                input_props["pathParams"] = {"type": "object"}
     return extension
 
 
@@ -858,6 +882,9 @@ def build_seller_requirements(params: BuildSellerRequirementsInput) -> dict[str,
                 params.discovery_output_example,
                 input_schema=params.discovery_input_schema,
                 output_schema=params.discovery_output_schema,
+                route_template=params.discovery_route_template,
+                path_params=params.discovery_path_params,
+                path_params_schema=params.discovery_path_params_schema,
             )
 
     # Encode the ready-to-serve 402 challenge header (PAYMENT-REQUIRED) so an

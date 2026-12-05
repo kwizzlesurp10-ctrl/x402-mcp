@@ -142,6 +142,27 @@ class BuildSellerRequirementsInput(BaseModel):
         default=None,
         description="Small example of the JSON response a paying buyer receives",
     )
+    discovery_route_template: str | None = Field(
+        default=None,
+        description=(
+            "Optional Bazaar dynamic routeTemplate using :param syntax "
+            "(e.g. '/us/:city_code/property-check') so facilitators consolidate "
+            "parameterized routes into one catalog entry."
+        ),
+    )
+    discovery_path_params: dict[str, str] | None = Field(
+        default=None,
+        description=(
+            "Concrete URL path parameter values for this request "
+            "(e.g. {'city_code': 'mn'}) paired with discovery_route_template."
+        ),
+    )
+    discovery_path_params_schema: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "JSON Schema for Bazaar input.pathParams when discovery_route_template is set."
+        ),
+    )
     # Per-resource Bazaar metadata. Global defaults (BAZAAR_SERVICE_NAME /
     # BAZAAR_SERVICE_TAGS) are wrong for a product that is not "Base intelligence"
     # — e.g. Minneapolis rental compliance. Facilitator limits: name <= 32
