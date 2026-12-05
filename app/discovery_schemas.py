@@ -23,6 +23,22 @@ ADDRESS_QUERY_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
+
+def city_path_params_schema(codes: tuple[str, ...] | list[str]) -> dict[str, Any]:
+    """JSON Schema for the ``:city_code`` segment of ``/us/:city_code/property-check``."""
+    return {
+        "type": "object",
+        "properties": {
+            "city_code": {
+                "type": "string",
+                "enum": list(codes),
+                "description": "US city code from /us/cities (e.g. mn, sea, nyc, nola).",
+            },
+        },
+        "required": ["city_code"],
+        "additionalProperties": False,
+    }
+
 CITY_AGENT_QUERY_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
