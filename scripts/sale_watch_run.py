@@ -6,21 +6,38 @@ import os
 import sys
 from datetime import timedelta
 
-from alerts import Alerter, event_key
-from sale_watch_base import (
-    RpcInfrastructureError,
-    fetch_transfer_logs,
-    latest_block_number,
-    rpc_call,
-)
-from sale_watch_detect import (
-    StrangerPayment,
-    external_sales_from_ledger_rows,
-    fetch_ledger_revenue,
-    merge_stranger_payments,
-    normalize_wallet,
-    strangers_from_transfer_logs,
-)
+if __package__:
+    from scripts.alerts import Alerter, event_key
+    from scripts.sale_watch_base import (
+        RpcInfrastructureError,
+        fetch_transfer_logs,
+        latest_block_number,
+        rpc_call,
+    )
+    from scripts.sale_watch_detect import (
+        StrangerPayment,
+        external_sales_from_ledger_rows,
+        fetch_ledger_revenue,
+        merge_stranger_payments,
+        normalize_wallet,
+        strangers_from_transfer_logs,
+    )
+else:
+    from alerts import Alerter, event_key
+    from sale_watch_base import (
+        RpcInfrastructureError,
+        fetch_transfer_logs,
+        latest_block_number,
+        rpc_call,
+    )
+    from sale_watch_detect import (
+        StrangerPayment,
+        external_sales_from_ledger_rows,
+        fetch_ledger_revenue,
+        merge_stranger_payments,
+        normalize_wallet,
+        strangers_from_transfer_logs,
+    )
 
 
 def _wallet_set(raw: str) -> set[str]:
