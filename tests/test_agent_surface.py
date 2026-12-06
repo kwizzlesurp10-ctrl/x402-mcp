@@ -432,3 +432,17 @@ def test_well_known_x402_trust_txt() -> None:
         response.text.strip()
         == "x402-trust-verification=v1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAED_SXABnyL3_8nO1W_OsGPFjvKwfqyT3rOKfV93d5NS_uTyl8k9H9Xlfz7i3mnfYKyXZbuNMMtdMc-36uT4Y8YA"
     )
+
+
+def test_well_known_sealkeeper_claim() -> None:
+    response = client.get("/.well-known/sealkeeper-claim.txt")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert response.text.strip() == "0RjHz5XA2Zk2DtsG_HUwzLq5fru-4eTrwmSYLQJTwMo"
+
+    card = client.get("/.well-known/agent-card.json").json()
+    exts = {e["uri"]: e for e in card["capabilities"]["extensions"]}
+    assert exts["https://sealkeeper.run/ext/claim"] == {
+        "uri": "https://sealkeeper.run/ext/claim",
+        "params": {"token": "0RjHz5XA2Zk2DtsG_HUwzLq5fru-4eTrwmSYLQJTwMo"},
+    }
