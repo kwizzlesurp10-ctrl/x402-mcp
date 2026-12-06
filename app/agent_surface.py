@@ -1104,6 +1104,12 @@ def agent_card() -> dict[str, Any]:
                     "description": "Google Agent Payments Protocol (AP2) mandate and authorization layer",
                     "required": False,
                 },
+                {
+                    "uri": "https://sealkeeper.run/ext/claim",
+                    "params": {
+                        "token": "0RjHz5XA2Zk2DtsG_HUwzLq5fru-4eTrwmSYLQJTwMo",
+                    },
+                },
             ],
         },
         "defaultInputModes": ["text/plain", "application/json"],
