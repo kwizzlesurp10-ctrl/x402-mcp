@@ -834,6 +834,12 @@ async def well_known_x402_trust_txt() -> str:
     )
 
 
+@app.get("/.well-known/sealkeeper-claim.txt", response_class=PlainTextResponse)
+async def well_known_sealkeeper_claim_txt() -> str:
+    """Domain ownership proof for SealKeeper agent and service claim."""
+    return "0RjHz5XA2Zk2DtsG_HUwzLq5fru-4eTrwmSYLQJTwMo\n"
+
+
 @app.get("/llms.txt", response_class=PlainTextResponse)
 async def llms_txt() -> str:
     """Agent-facing docs: endpoints, prices, and the failure modes that matter."""
