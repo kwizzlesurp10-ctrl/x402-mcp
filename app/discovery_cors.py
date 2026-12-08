@@ -14,6 +14,7 @@ _DISCOVERY_EXPOSE = "PAYMENT-REQUIRED,PAYMENT-RESPONSE"
 # Prefix allowlist — fail closed for everything else (wallet, /swarm/run, etc.).
 _DISCOVERY_PREFIXES = (
     "/.well-known/",
+    "/server.json",
     "/openapi.json",
     "/llms.txt",
     "/robots.txt",
@@ -30,6 +31,7 @@ _DISCOVERY_PREFIXES = (
 )
 
 _DISCOVERY_EXACT = (
+    "/server.json",
     "/openapi.json",
     "/llms.txt",
     "/robots.txt",
