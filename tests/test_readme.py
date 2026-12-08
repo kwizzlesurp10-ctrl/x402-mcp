@@ -80,6 +80,24 @@ def test_readme_24klabs_badge_present() -> None:
     assert "x402.fuchss.app/endpoint" in text
 
 
+def test_readme_listed_directories_and_no_bounties_protocol() -> None:
+    """Verify all listed directories appear under Listed on and Bounties protocol is removed."""
+    text = README.read_text(encoding="utf-8")
+    assert "Bounties protocol" not in text
+    assert "docs/BOUNTIES.md" not in text
+    for url in (
+        "https://glama.ai/mcp/servers/kwizzlesurp10-ctrl/x402-mcp",
+        "https://sealkeeper.run/agents/x402-mcp.onrender.com",
+        "https://x402-trust.com/provider/x402-mcp.onrender.com",
+        "https://registry.modelcontextprotocol.io/v0/servers?search=io.github.kwizzlesurp10-ctrl/x402-mcp",
+        "https://www.x402scan.com/recipient/0x0d25a44f74868ece53b305c97139cf4b62963410",
+        "https://github.com/kwizzlesurp10-ctrl/gold-402",
+        "https://24klabs.ai/listing/us-city-open-data-compliance-network",
+        "https://x402.fuchss.app/endpoint?resource=https%3A%2F%2Fx402-mcp.onrender.com%2F.well-known%2Fx402",
+    ):
+        assert url in text
+
+
 def test_readme_quickstart_direct_connect() -> None:
     """Verify direct Streamable HTTP connect instructions for MCP clients."""
     text = README.read_text(encoding="utf-8")

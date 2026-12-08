@@ -10,6 +10,14 @@
 
 ## Listed on
 
+[![Glama MCP Server](https://glama.ai/mcp/servers/kwizzlesurp10-ctrl/x402-mcp/badge)](https://glama.ai/mcp/servers/kwizzlesurp10-ctrl/x402-mcp)
+[![SealKeeper Verified Agent](https://sealkeeper.run/badge/x402-mcp.onrender.com)](https://sealkeeper.run/agents/x402-mcp.onrender.com)
+[![x402-index](https://x402.fuchss.app/badge.svg?resource=https%3A%2F%2Fx402-mcp.onrender.com%2F.well-known%2Fx402)](https://x402.fuchss.app/endpoint?resource=https%3A%2F%2Fx402-mcp.onrender.com%2F.well-known%2Fx402)
+[![x402-trust Verified Provider](https://img.shields.io/badge/x402--trust-Verified%20Provider-10B981.svg)](https://x402-trust.com/provider/x402-mcp.onrender.com)
+[![Official MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.kwizzlesurp10--ctrl%2Fx402--mcp-111827.svg)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.kwizzlesurp10-ctrl/x402-mcp)
+[![x402scan](https://img.shields.io/badge/x402scan-Indexed-0052FF.svg)](https://www.x402scan.com/recipient/0x0d25a44f74868ece53b305c97139cf4b62963410)
+[![gold-402](https://img.shields.io/badge/gold--402-Listed-D4AF37.svg)](https://github.com/kwizzlesurp10-ctrl/gold-402)
+
 <a href="https://24klabs.ai/listing/us-city-open-data-compliance-network"><img src="https://24klabs.ai/card.svg?resource=https%3A%2F%2Fx402-mcp.onrender.com%2F.well-known%2Fx402" alt="US City Open-Data Compliance Network on the 24K Labs curated list"></a>
 
 Production MCP server for the [x402](https://x402.org) HTTP micropayment protocol — **live on Base mainnet, selling real data products to AI agents for USDC today**. Agents discover paid services, probe `402 Payment Required` responses, pay with stablecoins, and build/verify seller payment configs; the server runs both sides of that market.
@@ -44,7 +52,6 @@ Payment for delivered products / documentation artifacts, or a voluntary tip. **
 | payTo | `0x0d25A44f74868eCE53B305C97139CF4B62963410` |
 | Explorer | https://basescan.org/address/0x0d25A44f74868eCE53B305C97139CF4B62963410 |
 | Machine cashier | buy any live paid endpoint (e.g. $0.01 property-check) |
-| Bounties protocol | [docs/BOUNTIES.md](docs/BOUNTIES.md) · [open a bounty](https://github.com/kwizzlesurp10-ctrl/x402-mcp/issues/new?template=paid-bounty.md) |
 | GitHub FUNDING.yml | [.github/FUNDING.yml](.github/FUNDING.yml) |
 
 Fiat Sponsors (GitHub Sponsors / Polar / thanks.dev) do **not** credit `payTo` on-chain.
