@@ -809,6 +809,12 @@ async def well_known_mcp_server_card() -> dict:
     return agent_surface.mcp_server_card()
 
 
+@app.get("/server.json")
+async def root_server_json() -> dict:
+    """Official MCP Registry server.json manifest."""
+    return json.loads((Path(__file__).resolve().parent.parent / "server.json").read_text(encoding="utf-8"))
+
+
 @app.get("/.well-known/agent.json")
 async def well_known_agent_json() -> dict:
     """Legacy A2A Agent Card path; same payload as agent-card.json."""
@@ -854,6 +860,7 @@ async def robots_txt() -> str:
     return (
         "User-agent: *\n"
         "Allow: /.well-known/\n"
+        "Allow: /server.json\n"
         "Allow: /openapi.json\n"
         "Allow: /llms.txt\n"
         "Allow: /us/cities\n"
