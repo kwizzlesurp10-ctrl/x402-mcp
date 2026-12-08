@@ -214,7 +214,7 @@ app.add_middleware(UpstashAnalyticsMiddleware)
 # CORS: exact origins only (env allowlist), explicit methods and headers.
 _DEFAULT_CORS_ORIGINS = (
     "https://x402-mission-control.vercel.app",
-    "https://kwizzle-landing-page.onrender.com",
+    "https://kwizzle-landing-docker.onrender.com",
     "https://kwizzlesurp.com",
     "https://www.kwizzlesurp.com",
     "http://localhost:5173",
