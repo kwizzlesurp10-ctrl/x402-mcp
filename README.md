@@ -16,7 +16,7 @@
 [![x402-trust Verified Provider](https://img.shields.io/badge/x402--trust-Verified%20Provider-10B981.svg)](https://x402-trust.com/provider/x402-mcp.onrender.com)
 [![Official MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.kwizzlesurp10--ctrl%2Fx402--mcp-111827.svg)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.kwizzlesurp10-ctrl/x402-mcp)
 [![x402scan](https://img.shields.io/badge/x402scan-Indexed-0052FF.svg)](https://www.x402scan.com/recipient/0x0d25a44f74868ece53b305c97139cf4b62963410)
-[![gold-402](https://img.shields.io/badge/gold--402-Listed-D4AF37.svg)](https://github.com/kwizzlesurp10-ctrl/gold-402)
+[![gold-402](https://img.shields.io/badge/gold--402-Listed-D4AF37.svg)](https://github.com/Haustorium12/gold-402/blob/main/directory/apis.md)
 
 <a href="https://24klabs.ai/listing/us-city-open-data-compliance-network"><img src="https://24klabs.ai/card.svg?resource=https%3A%2F%2Fx402-mcp.onrender.com%2F.well-known%2Fx402" alt="US City Open-Data Compliance Network on the 24K Labs curated list"></a>
 

@@ -91,7 +91,7 @@ def test_readme_listed_directories_and_no_bounties_protocol() -> None:
         "https://x402-trust.com/provider/x402-mcp.onrender.com",
         "https://registry.modelcontextprotocol.io/v0/servers?search=io.github.kwizzlesurp10-ctrl/x402-mcp",
         "https://www.x402scan.com/recipient/0x0d25a44f74868ece53b305c97139cf4b62963410",
-        "https://github.com/kwizzlesurp10-ctrl/gold-402",
+        "https://github.com/Haustorium12/gold-402/blob/main/directory/apis.md",
         "https://24klabs.ai/listing/us-city-open-data-compliance-network",
         "https://x402.fuchss.app/endpoint?resource=https%3A%2F%2Fx402-mcp.onrender.com%2F.well-known%2Fx402",
     ):
