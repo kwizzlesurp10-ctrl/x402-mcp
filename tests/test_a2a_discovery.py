@@ -8,11 +8,17 @@ import pytest
 from app.a2a_discovery import (
     A2A_X402_URI,
     AP2_URI,
+    _redirect_target,
     normalize_target_urls,
     parse_agent_card,
     resolve_agent_card,
 )
 from app.ssrf_guard import validate_probe_url
+
+
+def test_redirect_target_rejects_private_location() -> None:
+    with pytest.raises(ValueError):
+        _redirect_target("https://example.com/card.json", "http://127.0.0.1/secret.json")
 
 
 def test_ssrf_blocking_on_a2a_targets() -> None:

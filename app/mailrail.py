@@ -51,7 +51,7 @@ def defuse_mentions(text: str) -> str:
 def event_key(*parts: object) -> str:
     """Compute stable short id for an event to enforce dedup."""
     joined = "\x1f".join(str(p) for p in parts)
-    return hashlib.sha1(joined.encode("utf-8")).hexdigest()[:12]
+    return hashlib.sha256(joined.encode("utf-8")).hexdigest()[:12]
 
 
 def _record_mail_ledger(record: dict[str, Any]) -> None:

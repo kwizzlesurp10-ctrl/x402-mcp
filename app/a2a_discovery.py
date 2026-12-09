@@ -22,17 +22,22 @@ _DISCOVERY_CACHE: OrderedDict[str, tuple[float, dict[str, Any]]] = OrderedDict()
 _MAX_REDIRECTS = 8
 
 
+def _redirect_target(current: str, location: str) -> str:
+    """Resolve a redirect Location against the current URL and SSRF-guard the result."""
+    joined = urljoin(current, location.strip())
+    return validate_probe_url(joined)
+
+
 async def _get_json_follow_ssrf(url: str, client: Any, headers: dict[str, str], timeout_seconds: float) -> Any:
     """GET with manual redirects; validate each hop before issuing the request."""
-    cur = url
+    cur = validate_probe_url(url)
     for _ in range(_MAX_REDIRECTS + 1):
-        validate_probe_url(cur)
         resp = await client.get(cur, headers=headers, timeout=timeout_seconds)
         if resp.status_code in (301, 302, 303, 307, 308):
             loc = resp.headers.get("location")
             if not loc:
                 return resp
-            cur = urljoin(str(resp.url), loc)
+            cur = _redirect_target(cur, loc)
             continue
         return resp
     raise RuntimeError("discovery redirect limit exceeded")

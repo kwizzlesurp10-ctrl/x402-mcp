@@ -28,6 +28,9 @@ def validate_probe_url(url: str) -> str:
     if parsed.scheme not in ("http", "https"):
         raise SSRFBlockedError("Only http and https URLs are allowed for probe.")
 
+    if parsed.username or parsed.password:
+        raise SSRFBlockedError("URL must not include user credentials.")
+
     host = parsed.hostname
     if not host:
         raise SSRFBlockedError("URL must include a hostname.")

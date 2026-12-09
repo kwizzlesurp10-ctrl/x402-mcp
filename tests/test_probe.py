@@ -22,6 +22,11 @@ def test_ssrf_blocks_private_ip() -> None:
         validate_probe_url("http://10.0.0.1/internal")
 
 
+def test_ssrf_blocks_url_with_embedded_credentials() -> None:
+    with pytest.raises(SSRFBlockedError):
+        validate_probe_url("https://user:secret@example.com/path")
+
+
 def test_ssrf_blocks_file_scheme() -> None:
     with pytest.raises(SSRFBlockedError):
         validate_probe_url("file:///etc/passwd")

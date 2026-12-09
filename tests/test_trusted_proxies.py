@@ -65,3 +65,14 @@ def test_render_default_is_private_ranges(monkeypatch) -> None:
     monkeypatch.setattr(settings, "trusted_proxies", "")
     monkeypatch.setenv("RENDER", "true")
     assert main.resolve_trusted_proxies() == main.RENDER_DEFAULT_TRUSTED_PROXIES.split(",")
+
+
+def test_resolve_trusted_proxies_logs_count_not_full_list(caplog, monkeypatch) -> None:
+    secretish = "10.0.0.1,super-secret-proxy-label"
+    monkeypatch.setattr(settings, "trusted_proxies", secretish)
+    monkeypatch.delenv("RENDER", raising=False)
+    with caplog.at_level("INFO", logger="x402"):
+        main.resolve_trusted_proxies()
+    joined = " ".join(caplog.messages)
+    assert "super-secret-proxy-label" not in joined
+    assert "2 entries" in joined

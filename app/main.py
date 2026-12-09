@@ -50,6 +50,7 @@ from app.operator_auth import is_operator, redact_agent_ids, require_operator
 from app.payment_rails import build_payment_rails
 from app.a2a_discovery import resolve_agent_card
 from app.probe_rate_limit import ProbeRateLimitExceeded, probe_rate_limiter
+from app.host_match import host_is_exact_or_subdomain
 from app.ssrf_guard import SSRFBlockedError, validate_probe_url
 from app.swarm import orchestrator as swarm_orchestrator
 from app.swarm.registry import swarm_registry
@@ -143,7 +144,7 @@ class UpstashAnalyticsMiddleware(BaseHTTPMiddleware):
                 "timestamp": datetime.now().isoformat()
             })
         except Exception as e:
-            logger.error(f"Failed to log analytics to Upstash: {e}")
+            logger.error("Failed to log analytics to Upstash: %s", type(e).__name__)
 
 
 app = FastAPI(
@@ -175,7 +176,7 @@ def resolve_trusted_proxies() -> list[str]:
             logger.error("TRUSTED_PROXIES='*' ignored: it allows client IP spoofing.")
             continue
         out.append(p)
-    logger.info("Trusted proxies (%s): %s", source, ",".join(out) or "none")
+    logger.info("Trusted proxies loaded from %s (%d entries)", source, len(out))
     return out
 
 
@@ -418,7 +419,7 @@ def _landing_page_html(request: Request) -> str:
         dashboard_url = "/dashboard"
     else:
         base_host = host.split(":")[0]
-        if base_host.startswith("kwizzle.com") or base_host == "kwizzle.com":
+        if host_is_exact_or_subdomain(base_host, "kwizzle.com"):
             dashboard_url = f"{request.url.scheme}://dashboard.kwizzle.com"
         else:
             dashboard_url = f"{request.url.scheme}://dashboard.{base_host}"
@@ -1071,7 +1072,7 @@ async def get_analytics() -> dict:
             "status_codes": {k: int(v) for k, v in status_codes.items()}
         }
     except Exception as e:
-        logger.error(f"Failed to fetch analytics: {e}")
+        logger.error("Failed to fetch analytics from Upstash: %s", type(e).__name__)
         return {"error": "Failed to fetch analytics from Upstash"}
 
 
