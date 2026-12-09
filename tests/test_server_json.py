@@ -29,7 +29,8 @@ def test_server_json_required_fields_present() -> None:
 
 
 def test_server_json_description_fits_the_registry_limit() -> None:
-    assert 1 <= len(SERVER_DOC["description"]) <= 200
+    """MCP Registry server.schema.json enforces description maxLength 100."""
+    assert 1 <= len(SERVER_DOC["description"]) <= 100
 
 
 def test_server_json_namespace_matches_the_github_owner() -> None:

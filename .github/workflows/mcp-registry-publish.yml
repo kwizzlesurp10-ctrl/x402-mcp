@@ -34,6 +34,8 @@ permissions:
 
 jobs:
   publish:
+    # Requires an online self-hosted runner (e.g. keef-pc). If none are idle,
+    # workflow_dispatch will queue until one picks up the job.
     runs-on: [self-hosted, linux, x64]
     timeout-minutes: 5
     steps:
@@ -49,6 +51,9 @@ jobs:
       - name: Install mcp-publisher
         run: |
           curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
+
+      - name: Validate server.json (MCP Registry schema)
+        run: ./mcp-publisher validate
 
       - name: Set version from tag
         # Only on a v* tag push; workflow_dispatch keeps server.json's version.

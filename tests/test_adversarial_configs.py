@@ -106,7 +106,7 @@ def test_server_json_mcp_registry_schema_conformance() -> None:
     # Description length check
     desc = doc["description"]
     assert isinstance(desc, str)
-    assert 1 <= len(desc) <= 200, f"Description length is {len(desc)}"
+    assert 1 <= len(desc) <= 100, f"Description length is {len(desc)}"
     
     # Repository block
     repo = doc["repository"]
