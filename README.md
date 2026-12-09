@@ -58,7 +58,7 @@ Fiat Sponsors (GitHub Sponsors / Polar / thanks.dev) do **not** credit `payTo` o
 
 ## Live on Base mainnet
 
-**Storefront:** https://x402-mcp.onrender.com — x402 v2 challenges served, USDC verified + settled through the Coinbase CDP facilitator (`eip155:8453`).
+**Storefront:** https://x402-mcp.onrender.com (canonical for registries and clients) — same API at **https://mcp.kwizzlesurp.com** (CNAME to Render). x402 v2 challenges served, USDC verified + settled through the Coinbase CDP facilitator (`eip155:8453`).
 
 | Product | Price | What you get |
 |---------|-------|--------------|

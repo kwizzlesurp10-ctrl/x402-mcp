@@ -4,6 +4,15 @@ This file documents deltas **only** within this repository (`x402-mcp/`).
 If this clone sits inside a larger parent workspace, use this manifest for goal
 verification instead of a repo-wide `git status` of the parent tree.
 
+## Domain typo cleanup — kwizzlesurp.com only (2026-12-09)
+
+- Replaced mistaken `kwizzle.com` host routing (parked third-party domain) with
+  `kwizzlesurp.com` / `dashboard.kwizzlesurp.com` using exact-or-subdomain matching
+  (`app/host_match.py`).
+- CORS defaults: `dashboard.kwizzlesurp.com`, `mcp.kwizzlesurp.com`.
+- Dashboard Vercel API rewrites: `x402-mission-control.onrender.com` → `x402-mcp.onrender.com`
+  (mission-control Render service returns 404).
+
 ## Smithery listing retired — connect directly (2026-10-20)
 
 - Smithery shuts down on **2026-10-31**: `*.run.tools` (incl. `x402-mcp--kwizzlesurp10.run.tools`), `server.smithery.ai`, the Smithery CLI, Connect and Toolbox stop working

@@ -63,6 +63,8 @@ def test_extra_origins_env_is_read(monkeypatch) -> None:
     origins = main._cors_origins()
     assert "https://partner.example" in origins
     assert "https://kwizzlesurp.com" in origins
+    assert "https://dashboard.kwizzlesurp.com" in origins
+    assert "https://mcp.kwizzlesurp.com" in origins
 
 
 def test_mcp_cors_defaults_to_allowlist_and_star_is_explicit_opt_in(monkeypatch) -> None:

@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/(stats|events|ledger|doctor|probe|wallet|health|seller|swarm)(.*)",
-      "destination": "https://x402-mission-control.onrender.com/$1$2"
+      "destination": "https://x402-mcp.onrender.com/$1$2"
     }
   ]
 }

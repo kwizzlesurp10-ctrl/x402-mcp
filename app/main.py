@@ -35,6 +35,7 @@ from pydantic import BaseModel, Field, HttpUrl
 
 from app.commerce import quota_store
 from app.config import settings
+from app.host_match import host_is_exact_or_subdomain
 from app.dashboard import DASHBOARD_HTML
 from app.analytics_dashboard import _analytics_html
 from app.doctor import run_checks
@@ -217,6 +218,8 @@ _DEFAULT_CORS_ORIGINS = (
     "https://kwizzle-landing-page.onrender.com",
     "https://kwizzlesurp.com",
     "https://www.kwizzlesurp.com",
+    "https://dashboard.kwizzlesurp.com",
+    "https://mcp.kwizzlesurp.com",
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:5174",
@@ -418,8 +421,8 @@ def _landing_page_html(request: Request) -> str:
         dashboard_url = "/dashboard"
     else:
         base_host = host.split(":")[0]
-        if base_host.startswith("kwizzle.com") or base_host == "kwizzle.com":
-            dashboard_url = f"{request.url.scheme}://dashboard.kwizzle.com"
+        if host_is_exact_or_subdomain(base_host, "kwizzlesurp.com"):
+            dashboard_url = f"{request.url.scheme}://dashboard.kwizzlesurp.com"
         else:
             dashboard_url = f"{request.url.scheme}://dashboard.{base_host}"
 
