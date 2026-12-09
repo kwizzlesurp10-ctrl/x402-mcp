@@ -1397,6 +1397,21 @@ def invalidate_ledger_cache(name: str | None = None) -> None:
         _ledger_cache[key] = {"time": None, "data": None}
 
 
+@app.get("/ledger/reconcile")
+async def ledger_reconcile(
+    lookback_hours: float = Query(default=336.0, ge=1.0, le=24 * 90),
+) -> dict:
+    """Read-only diff: Base USDC transfers to payTo vs ``/ledger/revenue`` rows.
+
+    Sibling storefronts that share the canonical payTo settle on-chain but do not
+    append to this host's ledger; they appear under ``missing_from_ledger``. Never
+    moves funds.
+    """
+    from app.ledger_reconcile import build_reconcile_report
+
+    return build_reconcile_report(lookback_hours=lookback_hours)
+
+
 @app.get("/ledger/{name}")
 async def ledger_rows(name: Literal["spend", "revenue"]) -> list[dict]:
     """Agent-ops spend/revenue ledger (newest first, max 1000).
@@ -1451,7 +1466,6 @@ async def ledger_revenue_summary() -> dict:
 
     rows = read_ledger_rows("revenue", limit=None)
     return ledger_quality.summarize(_annotate_revenue(rows))
-
 
 
 @app.get("/swarm/runs")

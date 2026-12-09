@@ -24,6 +24,19 @@ def _atomic(amount_usdc: float) -> int:
     return int(round(amount_usdc * 1_000_000))
 
 
+def _revenue_tx_exists(tx: object) -> bool:
+    from app.ledger_io import read_ledger_rows
+    from app.ledger_quality import is_tx_hash
+
+    if not is_tx_hash(tx):
+        return False
+    target = str(tx).strip().lower()
+    for existing in read_ledger_rows("revenue", limit=None):
+        if str(existing.get("tx") or "").strip().lower() == target:
+            return True
+    return False
+
+
 def _append(name: str, row: dict[str, Any]) -> dict[str, Any]:
     if name not in ("spend", "revenue"):
         raise ValueError("ledger name must be spend or revenue")
@@ -31,6 +44,9 @@ def _append(name: str, row: dict[str, Any]) -> dict[str, Any]:
     from app import ledger_store as store_module
 
     if name == "revenue":
+        if _revenue_tx_exists(row.get("tx")):
+            log.info("revenue row skipped (duplicate tx): %s", row.get("tx"))
+            return {**row, "duplicate_skipped": True}
         # Fake/test tx ids and non-mainnet rows never reach the production
         # (Redis) ledger. The row is returned flagged instead of raising so a
         # settled sale's response path is never broken by bookkeeping.
