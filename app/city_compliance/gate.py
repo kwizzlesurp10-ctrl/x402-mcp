@@ -10,7 +10,9 @@ from typing import Any
 
 from app.city_compliance.models import CitySpec
 from app.config import settings
-from app.discovery_schemas import ADDRESS_QUERY_SCHEMA
+from app.discovery_schemas import ADDRESS_QUERY_SCHEMA, city_path_params_schema
+
+CITY_ROUTE_TEMPLATE = "/us/:city_code/property-check"
 
 
 def resource_url(city: CitySpec) -> str:
@@ -36,6 +38,7 @@ def build_payment_required_header(
     output_example: dict[str, Any],
 ) -> str:
     from app import challenge_cache
+    from app.city_compliance import registry
     from app.models import BuildSellerRequirementsInput
     from app.x402_services import build_seller_requirements
 
@@ -44,6 +47,17 @@ def build_payment_required_header(
     res = resource_url(city)
     tags = list(city.tags)
     input_schema = ADDRESS_QUERY_SCHEMA
+
+    public_codes = registry.public_codes()
+    if city.code in public_codes:
+        route_template: str | None = CITY_ROUTE_TEMPLATE
+        path_params: dict[str, str] | None = {"city_code": city.code}
+        path_params_schema: dict[str, Any] | None = city_path_params_schema(public_codes)
+    else:
+        route_template = None
+        path_params = None
+        path_params_schema = None
+
     fp = challenge_cache.fingerprint(
         network=network,
         price=price,
@@ -56,6 +70,9 @@ def build_payment_required_header(
         output_example=output_example,
         service_name=city.service_name,
         service_tags=tags,
+        route_template=route_template,
+        path_params=path_params,
+        path_params_schema=path_params_schema,
     )
 
     def _build() -> str:
@@ -70,6 +87,9 @@ def build_payment_required_header(
                 discovery_input_example=input_example,
                 discovery_input_schema=input_schema,
                 discovery_output_example=output_example,
+                discovery_route_template=route_template,
+                discovery_path_params=path_params,
+                discovery_path_params_schema=path_params_schema,
                 service_name=city.service_name,
                 service_tags=tags,
             )

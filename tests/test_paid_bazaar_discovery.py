@@ -92,3 +92,38 @@ def test_homepage_catalog_mn_price_matches_config() -> None:
 
     mn = city_registry.get_city("mn")
     assert gate.price_for(mn.SPEC) == settings.mn_property_check_price
+
+
+@pytest.mark.parametrize("code", list(city_registry.public_codes()))
+def test_public_city_routes_emit_dynamic_route_template(code: str) -> None:
+    from x402.extensions.bazaar import extract_discovery_info
+    from x402.schemas import PaymentPayload
+
+    response = probe_paid_route(client, f"/us/{code}/property-check")
+    assert response.status_code == 402
+    pr = decode_payment_required_header(response.headers["PAYMENT-REQUIRED"])
+    bazaar = pr.extensions["bazaar"]
+
+    assert bazaar["routeTemplate"] == "/us/:city_code/property-check"
+    assert bazaar["info"]["input"]["pathParams"] == {"city_code": code}
+    pp_schema = bazaar["schema"]["properties"]["input"]["properties"]["pathParams"]
+    assert pp_schema["properties"]["city_code"]["enum"] == list(city_registry.public_codes())
+    assert validate_discovery_extension(bazaar).valid
+
+    payload = PaymentPayload(
+        payload={},
+        accepted=pr.accepts[0],
+        resource=pr.resource,
+        extensions=pr.extensions,
+    )
+    discovered = extract_discovery_info(payload, pr.accepts[0])
+    assert discovered is not None
+    assert discovered.resource_url.endswith("/us/:city_code/property-check")
+
+
+@pytest.mark.parametrize("code", ["mia", "atl"])
+def test_placeholder_cities_omit_public_route_template(code: str) -> None:
+    bazaar = _bazaar_from_402(f"/us/{code}/property-check")
+    assert "routeTemplate" not in bazaar
+    assert "pathParams" not in bazaar["info"]["input"]
+    assert validate_discovery_extension(bazaar).valid
