@@ -2,6 +2,7 @@
 
 [![MCP Streamable HTTP](https://img.shields.io/badge/MCP-Streamable%20HTTP-black.svg)](https://x402-mcp.onrender.com/.well-known/mcp/server-card.json)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+[![GitHub Sponsors](https://img.shields.io/github/sponsors/kwizzlesurp10-ctrl?logo=githubsponsors&label=Sponsor&color=ea4aaa)](https://github.com/sponsors/kwizzlesurp10-ctrl)
 [![Base Mainnet](https://img.shields.io/badge/Network-Base%20Mainnet%20(8453)-0052FF.svg)](https://base.org)
 [![A2A Protocol](https://img.shields.io/badge/Identity-A2A%20v1.0%20Agent%20Card-green.svg)](https://x402-mcp.onrender.com/.well-known/agent-card.json)
 [![US City Open-Data Compliance Network on the 24K Labs curated list](https://24klabs.ai/badge.svg?resource=https%3A%2F%2Fx402-mcp.onrender.com%2F.well-known%2Fx402)](https://24klabs.ai/listing/us-city-open-data-compliance-network)
@@ -53,6 +54,7 @@ Payment for delivered products / documentation artifacts, or a voluntary tip. **
 | Explorer | https://basescan.org/address/0x0d25A44f74868eCE53B305C97139CF4B62963410 |
 | Machine cashier | buy any live paid endpoint (e.g. $0.01 property-check) |
 | GitHub FUNDING.yml | [.github/FUNDING.yml](.github/FUNDING.yml) |
+| GitHub Sponsors | https://github.com/sponsors/kwizzlesurp10-ctrl |
 
 Fiat Sponsors (GitHub Sponsors / Polar / thanks.dev) do **not** credit `payTo` on-chain.
 
