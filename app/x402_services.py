@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import threading
@@ -1039,6 +1040,14 @@ async def settle_payment_after_verify(params: VerifyPaymentInput) -> dict[str, A
     Use when the caller has already confirmed payment proof validity out-of-band;
     this still re-verifies before settling so a client cannot swap payloads mid-flow.
     """
+    # Reject challenges naming a non-canonical cashier before decode/signature.
+    header_reason = _noncanonical_pay_to_in_header(params.payment_required)
+    if header_reason is not None:
+        logger.warning(
+            "rejecting payment: non-canonical pay_to in PAYMENT-REQUIRED (%s)", header_reason
+        )
+        return _invalid_payment_result(header_reason)
+
     try:
         payload, requirements = _decode_payment_inputs(
             params.payment_signature, params.payment_required
@@ -1046,6 +1055,18 @@ async def settle_payment_after_verify(params: VerifyPaymentInput) -> dict[str, A
     except Exception as exc:  # noqa: BLE001
         logger.warning("payment decode failed: %s", exc)
         return _invalid_payment_result(f"malformed_payment: {exc}")
+
+    # Refuse to settle any payment whose accept-option targets a non-canonical
+    # cashier (e.g. a retired wallet from a previous rotation). Checked before
+    # verification so a bad challenge can never be settled.
+    guard_reason = _reject_noncanonical_pay_to(requirements)
+    if guard_reason is not None:
+        logger.warning(
+            "rejecting payment with non-canonical pay_to (%s): %r",
+            guard_reason,
+            getattr(requirements, "pay_to", None),
+        )
+        return _invalid_payment_result(guard_reason)
 
     try:
         network = _network_of(requirements)
@@ -1087,6 +1108,60 @@ async def settle_payment_after_verify(params: VerifyPaymentInput) -> dict[str, A
     }
 
 
+def _noncanonical_pay_to_in_header(payment_required: str | None) -> str | None:
+    """Inspect the raw PAYMENT-REQUIRED header's first accept-option pay_to.
+
+    Returns None when acceptable, or a reason string. Parsed as plain JSON so
+    this guard runs before any signature/payload validation and does not depend
+    on a buyer payload being well-formed.
+    """
+    canonical = settings.x402_pay_to_address
+    if not canonical:
+        return "pay_to_not_configured"
+    if not payment_required:
+        return None
+    try:
+        decoded = base64.b64decode(payment_required + "=" * (-len(payment_required) % 4))
+        raw = json.loads(decoded.decode("utf-8"))
+        accepts = raw.get("accepts") or []
+    except Exception:  # noqa: BLE001 — fall through to the normal decode path
+        return None
+    if not accepts:
+        return None
+    option = accepts[0]
+    pay_to = option.get("pay_to")
+    if not pay_to:
+        pay_to = option.get("payTo")
+    if not pay_to:
+        return None
+    if str(pay_to).strip().lower() != str(canonical).strip().lower():
+        return "pay_to_not_canonical"
+    return None
+
+
+def _reject_noncanonical_pay_to(requirements: Any) -> str | None:
+    """Return an invalid_reason if the requirement targets a non-canonical cashier.
+
+    Defense in depth: _verify_and_settle_payment must not settle a payment whose
+    accept-option pay_to differs from the configured live cashier. Without this,
+    a caller-supplied PAYMENT-REQUIRED header pointing at a retired wallet would
+    be verified and settled as-is (the SDK verifies against whatever
+    requirements it is given). Retired cashiers must never receive revenue.
+
+    Returns None when acceptable, otherwise a short invalid_reason string.
+    """
+    canonical = settings.x402_pay_to_address
+    if not canonical:
+        # No cashier configured: refuse to settle rather than guess.
+        return "pay_to_not_configured"
+    pay_to = getattr(requirements, "pay_to", None) or (
+        requirements.get("pay_to") if isinstance(requirements, dict) else None
+    )
+    if str(pay_to or "").strip().lower() != str(canonical).strip().lower():
+        return "pay_to_not_canonical"
+    return None
+
+
 async def _verify_and_settle_payment(params: VerifyPaymentInput) -> dict[str, Any]:
     """Seller revenue path: verify then settle via x402ResourceServer + facilitator.
 
@@ -1095,6 +1170,17 @@ async def _verify_and_settle_payment(params: VerifyPaymentInput) -> dict[str, An
     become HTTP 500 ``internal_error`` (generic handler) instead of a 402
     ``payment_invalid`` the client can retry.
     """
+    # Reject challenges naming a non-canonical cashier (e.g. a wallet from a
+    # previous rotation) before any decode/signature work, so a retired address
+    # can never be settled. Guards on the raw header so it does not require a
+    # well-formed buyer payload.
+    header_reason = _noncanonical_pay_to_in_header(params.payment_required)
+    if header_reason is not None:
+        logger.warning(
+            "rejecting payment: non-canonical pay_to in PAYMENT-REQUIRED (%s)", header_reason
+        )
+        return _invalid_payment_result(header_reason)
+
     try:
         payload, requirements = _decode_payment_inputs(
             params.payment_signature, params.payment_required
@@ -1102,6 +1188,16 @@ async def _verify_and_settle_payment(params: VerifyPaymentInput) -> dict[str, An
     except Exception as exc:  # noqa: BLE001 — malformed wire must 402, not 500
         logger.warning("payment decode failed: %s", exc)
         return _invalid_payment_result(f"malformed_payment: {exc}")
+
+    # Belt-and-braces: also check the decoded requirement the buyer matched.
+    guard_reason = _reject_noncanonical_pay_to(requirements)
+    if guard_reason is not None:
+        logger.warning(
+            "rejecting payment with non-canonical pay_to (%s): %r",
+            guard_reason,
+            getattr(requirements, "pay_to", None),
+        )
+        return _invalid_payment_result(guard_reason)
 
     try:
         network = _network_of(requirements)
