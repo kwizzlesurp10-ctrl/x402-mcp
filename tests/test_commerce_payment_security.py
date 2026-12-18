@@ -257,3 +257,132 @@ async def test_mutated_payment_required_header_not_used_for_verify(
 
     await x402_services.activate_pro_tier("sig", mutated, agent)
     assert captured[0] == server_header
+
+
+@pytest.mark.asyncio
+async def test_verify_and_settle_rejects_retired_pay_to(
+    pay_to: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A challenge whose pay_to is a retired wallet must be rejected before settle.
+
+    Regression: _verify_and_settle_payment used to hand the client-supplied
+    requirements straight to the SDK, so a PAYMENT-REQUIRED naming a retired
+    cashier could be verified and settled. The live cashier must be the only
+    acceptable pay_to.
+    """
+    retired = "0x" + "ab" * 20
+    evil = _evil_payment_required_header(pay_to=retired, amount_atomic=1)
+
+    # If the guard is missing, these would be invoked and settlement would occur.
+    verify_calls: list[str] = []
+    settle_calls: list[str] = []
+
+    async def fake_verify(payload, requirements, *, network=None):
+        verify_calls.append("verify")
+        from x402.schemas import VerifyPaymentResponse
+
+        return VerifyPaymentResponse(is_valid=True, invalid_reason=None)
+
+    async def fake_settle(payload, requirements, *, network=None):
+        settle_calls.append("settle")
+        return type(
+            "S",
+            (),
+            {"model_dump": lambda self: {"success": True, "transaction": "0xbad"}},
+        )()
+
+    monkeypatch.setattr(
+        x402_services, "_verify_payment_decoded", fake_verify
+    )
+    monkeypatch.setattr(x402_services, "_settle_payment_decoded", fake_settle)
+
+    result = await x402_services._verify_and_settle_payment(
+        x402_services.VerifyPaymentInput(
+            payment_signature="e30=",  # never decoded; guard fires first
+            payment_required=evil,
+        )
+    )
+
+    assert result["is_valid"] is False
+    assert result["payment_settled"] is False
+    assert result["invalid_reason"] == "pay_to_not_canonical"
+    assert verify_calls == [], "verification must not run for a non-canonical pay_to"
+    assert settle_calls == [], "settlement must not run for a non-canonical pay_to"
+
+
+@pytest.mark.asyncio
+async def test_verify_and_settle_accepts_canonical_pay_to(
+    pay_to: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Control: a canonical pay_to still proceeds to verify + settle."""
+    good = _evil_payment_required_header(pay_to=pay_to, amount_atomic=1)
+
+    async def fake_verify(payload, requirements, *, network=None):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(is_valid=True, invalid_reason=None)
+
+    async def fake_settle(payload, requirements, *, network=None):
+        return type(
+            "S",
+            (),
+            {"model_dump": lambda self: {"success": True, "transaction": "0xgood"}},
+        )()
+
+    monkeypatch.setattr(x402_services, "_verify_payment_decoded", fake_verify)
+    monkeypatch.setattr(x402_services, "_settle_payment_decoded", fake_settle)
+
+    class _FakePayload:
+        accepted = type("Acc", (), {"network": "eip155:84532", "asset": "USDC"})()
+
+    # Isolate the guard: stub the wire decode so we exercise only pay_to logic.
+    # Supply a real canonical requirement so the decoded guard passes too.
+    canonical_req = type(
+        "Req",
+        (),
+        {"pay_to": pay_to, "network": "eip155:84532", "asset": "USDC", "amount": "1"},
+    )()
+    monkeypatch.setattr(
+        x402_services,
+        "_decode_payment_inputs",
+        lambda sig, pr: (_FakePayload(), canonical_req),
+    )
+
+    result = await x402_services._verify_and_settle_payment(
+        x402_services.VerifyPaymentInput(
+            payment_signature="e30=",
+            payment_required=good,
+        )
+    )
+
+    assert result["is_valid"] is True
+    assert result["payment_settled"] is True
+    assert result["settlement"]["transaction"] == "0xgood"
+
+
+@pytest.mark.asyncio
+async def test_settle_payment_after_verify_rejects_retired_pay_to(
+    pay_to: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second settle path must also refuse a retired-cashier challenge."""
+    retired = "0x" + "cd" * 20
+    evil = _evil_payment_required_header(pay_to=retired, amount_atomic=1)
+
+    settle_calls: list[str] = []
+
+    async def fake_settle(payload, requirements, *, network=None):
+        settle_calls.append("settle")
+        return type("S", (), {"model_dump": lambda self: {"success": True}})()
+
+    monkeypatch.setattr(x402_services, "_settle_payment_decoded", fake_settle)
+
+    result = await x402_services.settle_payment_after_verify(
+        x402_services.VerifyPaymentInput(
+            payment_signature="e30=",
+            payment_required=evil,
+        )
+    )
+
+    assert result["is_valid"] is False
+    assert result["invalid_reason"] == "pay_to_not_canonical"
+    assert settle_calls == [], "settle_payment_after_verify must not settle retired pay_to"

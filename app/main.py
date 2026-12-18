@@ -628,7 +628,7 @@ _MISSION_CONTROL_CSP = (
     "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://unpkg.com; "
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; "
     "font-src 'self' data: https://fonts.gstatic.com; "
-    "img-src 'self' data: blob: android-webview-video-poster:; "
+    "img-src 'self' data: blob: android-webview-video-poster: https://24klabs.ai https://x402.fuchss.app; "
     "connect-src 'self' ws: wss: https://*.render.com; "
     "frame-src 'self'; "
     "object-src 'none';"
@@ -854,16 +854,51 @@ async def llms_txt() -> str:
     return agent_surface.llms_txt()
 
 
+@app.get("/llms-full.txt", response_class=PlainTextResponse)
+async def llms_full_txt() -> str:
+    """Full machine-readable reference for LLMs and autonomous agents."""
+    from app import agent_surface
+
+    return agent_surface.llms_full_txt()
+
+
+@app.get("/agents.txt", response_class=PlainTextResponse)
+async def agents_txt() -> str:
+    """Agent crawling permissions, protocol endpoints, and x402 settlement details."""
+    from app import agent_surface
+
+    return agent_surface.agents_txt()
+
+
+@app.get("/sitemap.xml")
+async def sitemap_xml() -> Response:
+    """XML sitemap of public discovery and free catalog endpoints."""
+    from app import agent_surface
+
+    return Response(
+        content=agent_surface.sitemap_xml(),
+        media_type="application/xml; charset=utf-8",
+    )
+
+
 @app.get("/robots.txt", response_class=PlainTextResponse)
 async def robots_txt() -> str:
     """Allow crawlers on machine-readable discovery surfaces."""
+    base = settings.public_base_url.rstrip("/")
     return (
         "User-agent: *\n"
+        "Allow: /\n"
         "Allow: /.well-known/\n"
         "Allow: /server.json\n"
         "Allow: /openapi.json\n"
         "Allow: /llms.txt\n"
+        "Allow: /llms-full.txt\n"
+        "Allow: /agents.txt\n"
+        "Allow: /a2a\n"
+        "Allow: /mcp\n"
         "Allow: /us/cities\n"
+        "Disallow: /dashboard\n"
+        f"Sitemap: {base}/sitemap.xml\n"
     )
 
 
@@ -2359,7 +2394,14 @@ class McpBarePathAliasMiddleware:
             if method != "GET" or b"text/event-stream" in accept:
                 scope = {**scope, "path": "/mcp/mcp", "raw_path": b"/mcp/mcp"}
             else:
-                response = JSONResponse(build_mcp_manifest())
+                response = JSONResponse(
+                    build_mcp_manifest(),
+                    headers={
+                        "Access-Control-Allow-Origin": "*",
+                        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+                        "Vary": "Accept",
+                    },
+                )
                 await response(scope, receive, send)
                 return
         await self.app(scope, receive, send)
