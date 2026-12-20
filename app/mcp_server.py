@@ -151,6 +151,8 @@ class CompatibilityFastMCP(FastMCP):
         )
 
 
+MCP_SERVER_VERSION = "0.2.0"
+
 mcp = CompatibilityFastMCP(
     "x402-micropayments",
     instructions=INSTRUCTIONS,
@@ -162,6 +164,9 @@ mcp = CompatibilityFastMCP(
     json_response=True,
     stateless_http=True,
 )
+# Expose an explicit server-owned version on MCP initialize instead of falling
+# back to the installed `mcp` SDK version so SealKeeper tracks schema versions cleanly.
+mcp._mcp_server.version = MCP_SERVER_VERSION
 
 
 async def _execute_tool(
@@ -1137,8 +1142,8 @@ async def mailrail_send(
     if refused is not None:
         return json.dumps(refused)
 
-    def _send(_resolved: str) -> dict:
-        sent = mailrail.send_agent_mail(
+    async def _send(_resolved: str) -> dict:
+        sent = await mailrail.send_agent_mail_async(
             to=to,
             subject=subject,
             body=body,
@@ -1147,11 +1152,7 @@ async def mailrail_send(
         sent["agent_id"] = agent_id
         return {"status": "ok", "mailrail": sent}
 
-    return await _execute_tool(
-        "mailrail.send",
-        agent_id,
-        lambda resolved: _sync_result(_send(resolved)),
-    )
+    return await _execute_tool("mailrail.send", agent_id, _send)
 
 
 async def mailrail_status(
@@ -1212,8 +1213,8 @@ async def mailrail_inbound(
     if refused is not None:
         return json.dumps(refused)
 
-    def _ingest(_resolved: str) -> dict:
-        inbound = mailrail.process_inbound_mail(
+    async def _ingest(_resolved: str) -> dict:
+        inbound = await mailrail.process_inbound_mail_async(
             sender=sender,
             subject=subject,
             body=body,
@@ -1221,11 +1222,7 @@ async def mailrail_inbound(
         inbound["agent_id"] = agent_id
         return {"status": "ok", "inbound": inbound}
 
-    return await _execute_tool(
-        "mailrail.inbound",
-        agent_id,
-        lambda resolved: _sync_result(_ingest(resolved)),
-    )
+    return await _execute_tool("mailrail.inbound", agent_id, _ingest)
 
 
 

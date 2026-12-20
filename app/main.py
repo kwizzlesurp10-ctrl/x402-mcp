@@ -285,6 +285,14 @@ def _mcp_cors_origins() -> list[str]:
     return out
 
 
+# Standalone pilot of the x402 SDK's own FastAPI payment middleware — see
+# app/x402_middleware_pilot.py. Registered BEFORE CORSMiddleware and
+# DiscoveryCorsMiddleware so CORS wraps outside the 402 responses emitted by
+# PaymentMiddlewareASGI (Starlette applies add_middleware LIFO).
+from app import x402_middleware_pilot  # noqa: E402
+
+x402_middleware_pilot.register(app)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins(),
@@ -335,10 +343,6 @@ def _public_base_from_request(request: Request) -> str:
     return f"{scheme}://{host}".rstrip("/")
 
 
-# Standalone pilot of the x402 SDK's own FastAPI payment middleware — see
-# app/x402_middleware_pilot.py. Purely additive: only GET /pilot/ping is
-# gated, every other route is unaffected.
-from app import x402_middleware_pilot  # noqa: E402
 from app.city_compliance.routes import router as city_compliance_router  # noqa: E402
 from app.diligence_routes import router as diligence_router  # noqa: E402
 from app.policy_check_routes import router as policy_check_router  # noqa: E402
@@ -347,7 +351,6 @@ from app.property_due_diligence_routes import (  # noqa: E402
 )
 from app.delivery_admin import router as delivery_admin_router  # noqa: E402
 
-x402_middleware_pilot.register(app)
 app.include_router(city_compliance_router)
 app.include_router(diligence_router)
 app.include_router(policy_check_router)
@@ -628,7 +631,7 @@ _MISSION_CONTROL_CSP = (
     "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://unpkg.com; "
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; "
     "font-src 'self' data: https://fonts.gstatic.com; "
-    "img-src 'self' data: blob: android-webview-video-poster:; "
+    "img-src 'self' data: blob: android-webview-video-poster: https://serverdex.io; "
     "connect-src 'self' ws: wss: https://*.render.com; "
     "frame-src 'self'; "
     "object-src 'none';"
@@ -978,9 +981,9 @@ async def mailrail_ledger(request: Request, limit: int = 50) -> dict:
 async def mailrail_inbound(request: Request, payload: models.InboundMailInput) -> dict:
     """Ingest inbound postmaster mail. Operator-only."""
     agent_id = _mailrail_operator_guard(request)
-    from app.mailrail import process_inbound_mail
+    from app.mailrail import process_inbound_mail_async
 
-    received = process_inbound_mail(
+    received = await process_inbound_mail_async(
         sender=payload.sender,
         subject=payload.subject,
         body=payload.body,
@@ -993,7 +996,7 @@ async def mailrail_inbound(request: Request, payload: models.InboundMailInput) -
 @app.post("/mailrail/webhooks/agentmail")
 async def mailrail_agentmail_webhook(request: Request) -> dict:
     """Ingest AgentMail message.received events (Svix-signed). Public URL; secret required."""
-    from app.mailrail import process_inbound_mail
+    from app.mailrail import process_inbound_mail_async
     from app.mailrail_agentmail import (
         AgentMailWebhookConfigError,
         AgentMailWebhookVerificationError,
@@ -1019,7 +1022,7 @@ async def mailrail_agentmail_webhook(request: Request) -> dict:
         raise HTTPException(status_code=400, detail="Malformed message.received payload")
 
     sender, subject, text_body, metadata = parsed
-    received = process_inbound_mail(
+    received = await process_inbound_mail_async(
         sender=sender,
         subject=subject,
         body=text_body,
@@ -1731,7 +1734,7 @@ async def mn_property_check_sample() -> JSONResponse:
         )
     except Exception:
         log.warning("mn/property-check/sample upstream failed", exc_info=True)
-        agentmail.notify_city_call(
+        await agentmail.notify_city_call_async(
             "error",
             city_code="mn",
             city_name=mn_spec.name,
@@ -1747,7 +1750,7 @@ async def mn_property_check_sample() -> JSONResponse:
             spec=mn_spec,
             address_fallback=mn_compliance.SAMPLE_ADDRESS,
         )
-    agentmail.notify_city_call(
+    await agentmail.notify_city_call_async(
         "sample",
         city_code="mn",
         city_name=mn_spec.name,

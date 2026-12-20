@@ -19,6 +19,11 @@ services:
       # dashboard edit cannot silently split discovery from the live 402.
       - key: X402_PAY_TO_ADDRESS
         value: "0x0d25A44f74868eCE53B305C97139CF4B62963410"
+      # EIP-191 personal_sign signature over "https://x402-mcp.onrender.com"
+      # signed by X402_PAY_TO_ADDRESS (run `scripts/sign_ownership_proof.py`).
+      # Published in /.well-known/x402 `ownershipProofs` for SealKeeper & x402scan.
+      - key: OWNERSHIP_PROOFS
+        sync: false
       - key: CDP_API_KEY_ID
         sync: false
       - key: CDP_API_KEY_SECRET

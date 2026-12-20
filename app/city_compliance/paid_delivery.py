@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -52,7 +53,8 @@ async def deliver_paid_city_report(
         )
     except Exception:
         log.warning("%s upstream failed before settle", log_prefix, exc_info=True)
-        notify_error(
+        await asyncio.to_thread(
+            notify_error,
             paid=False,
             detail="upstream_open_data_unavailable",
         )
@@ -95,7 +97,8 @@ async def deliver_paid_city_report(
     except Exception:
         log.warning("%s revenue ledger write failed", log_prefix, exc_info=True)
 
-    notify_success(
+    await asyncio.to_thread(
+        notify_success,
         report=report,
         tx=str(tx) if tx else None,
         payer=str(settlement.get("payer")) if settlement.get("payer") else None,

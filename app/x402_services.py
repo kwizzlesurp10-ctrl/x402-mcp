@@ -1010,24 +1010,40 @@ async def _mailrail_settlement_receipt(
         tx_hash = (
             settlement.get("transaction")
             or settlement.get("tx_hash")
+            or settlement.get("txHash")
             or settlement.get("hash")
             or getattr(settle_result, "transaction", None)
         )
-        try:
-            amt = float(settlement.get("amount") or 0.0)
-        except (ValueError, TypeError):
-            amt = 0.0
-        sub, body = mailrail.format_settlement_receipt(
-            payer=str(settlement.get("payer") or getattr(payload, "address", "unknown")),
-            amount_usdc=amt,
-            resource=str(getattr(requirements, "description", None) or "x402-resource"),
-            tx_hash=tx_hash,
+        wire_amount = settlement.get("amount")
+        if wire_amount is None:
+            get_amount = getattr(requirements, "get_amount", None)
+            if callable(get_amount):
+                wire_amount = get_amount()
+            elif isinstance(requirements, dict):
+                wire_amount = requirements.get("amount")
+            else:
+                wire_amount = getattr(requirements, "amount", None)
+
+        network = settlement.get("network") or _network_of(requirements)
+        asset = (
+            requirements.get("asset")
+            if isinstance(requirements, dict)
+            else getattr(requirements, "asset", None)
         )
-        mailrail.send_agent_mail(
-            to=settings.mailrail_admin_recipient,
-            subject=sub,
-            body=body,
-            event_id=tx_hash,
+        resource = (
+            requirements.get("description")
+            if isinstance(requirements, dict)
+            else getattr(requirements, "description", None)
+        ) or "x402-resource"
+        payer = str(settlement.get("payer") or getattr(payload, "address", "unknown"))
+
+        await mailrail.dispatch_settlement_receipt_async(
+            payer=payer,
+            amount=wire_amount,
+            resource=str(resource),
+            tx_hash=str(tx_hash) if tx_hash else None,
+            network=str(network) if network else None,
+            asset=str(asset) if asset else None,
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("MailRail auto-receipt dispatch failed: %s", exc)
@@ -1351,30 +1367,7 @@ async def facilitator_settle(data: dict[str, Any]) -> dict[str, Any]:
         error = settlement.get("error") if not success else None
 
         if success and tx_hash:
-            try:
-                from app import mailrail
-
-                try:
-                    amt = float(settlement.get("amount") or 0.0)
-                except (ValueError, TypeError):
-                    amt = 0.0
-                sub, body = mailrail.format_settlement_receipt(
-                    payer=str(settlement.get("payer") or getattr(payload, "address", "unknown")),
-                    amount_usdc=amt,
-                    resource=str(getattr(requirements, "description", None) or "x402-resource"),
-                    tx_hash=str(tx_hash),
-                )
-                mailrail.send_agent_mail(
-                    to=settings.mailrail_admin_recipient,
-                    subject=sub,
-                    body=body,
-                    event_id=str(tx_hash),
-                )
-            except Exception as exc:
-                logger.warning(
-                    "MailRail auto-receipt dispatch failed in facilitator_settle: %s",
-                    exc,
-                )
+            await _mailrail_settlement_receipt(payload, requirements, settlement, settle_result)
 
         return {
             "success": bool(success),

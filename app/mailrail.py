@@ -6,12 +6,15 @@ and background watchers to send alerts, customer receipts, and inter-agent messa
 
 from __future__ import annotations
 
+import asyncio
+from collections import OrderedDict
 import datetime
 import hashlib
 import json
 import logging
-import os
+import math
 import re
+import threading
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -22,7 +25,49 @@ log = logging.getLogger("x402.mailrail")
 
 MAILRAIL_LEDGER_FILE = Path("ledger/mailrail.jsonl")
 MAILRAIL_INBOX_FILE = Path("ledger/mailrail_inbox.jsonl")
-_SEEN_KEYS: set[str] = set()
+MAX_SEEN_KEYS = 10_000
+
+
+class _BoundedSeenKeys:
+    """Thread-safe bounded dedup set with FIFO eviction (drop-in for set[str])."""
+
+    def __init__(self, maxsize: int = MAX_SEEN_KEYS) -> None:
+        self._maxsize = max(1, int(maxsize))
+        self._lock = threading.Lock()
+        self._keys: OrderedDict[str, None] = OrderedDict()
+
+    def __contains__(self, key: object) -> bool:
+        with self._lock:
+            return key in self._keys
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._keys)
+
+    def __iter__(self):
+        with self._lock:
+            return iter(list(self._keys))
+
+    def add(self, key: str) -> None:
+        with self._lock:
+            if key in self._keys:
+                self._keys.move_to_end(key)
+                return
+            self._keys[key] = None
+            while len(self._keys) > self._maxsize:
+                self._keys.popitem(last=False)
+
+    def discard(self, key: str) -> None:
+        with self._lock:
+            self._keys.pop(key, None)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._keys.clear()
+
+
+_SEEN_KEYS = _BoundedSeenKeys(MAX_SEEN_KEYS)
+_LEDGER_LOCK = threading.Lock()
 _MENTION_RE = re.compile(r"(?<![\w.-])@([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)")
 
 
@@ -57,9 +102,10 @@ def event_key(*parts: object) -> str:
 def _record_mail_ledger(record: dict[str, Any]) -> None:
     """Append mail record to ledger/mailrail.jsonl safely."""
     try:
-        MAILRAIL_LEDGER_FILE.parent.mkdir(parents=True, exist_ok=True)
-        with MAILRAIL_LEDGER_FILE.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(record) + "\n")
+        with _LEDGER_LOCK:
+            MAILRAIL_LEDGER_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with MAILRAIL_LEDGER_FILE.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(record) + "\n")
     except Exception as e:
         log.warning("Failed to write to mailrail ledger: %s", e)
 
@@ -67,9 +113,10 @@ def _record_mail_ledger(record: dict[str, Any]) -> None:
 def _record_inbound_ledger(record: dict[str, Any]) -> None:
     """Append inbound mail record to ledger/mailrail_inbox.jsonl safely."""
     try:
-        MAILRAIL_INBOX_FILE.parent.mkdir(parents=True, exist_ok=True)
-        with MAILRAIL_INBOX_FILE.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(record) + "\n")
+        with _LEDGER_LOCK:
+            MAILRAIL_INBOX_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with MAILRAIL_INBOX_FILE.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(record) + "\n")
     except Exception as e:
         log.warning("Failed to write to mailrail inbox ledger: %s", e)
 
@@ -232,7 +279,9 @@ def send_agent_mail(
     }
 
     _record_mail_ledger(record)
-    _SEEN_KEYS.add(key)
+    # Never deduplicate transient transport failures; allow callers to retry.
+    if status != "dispatch_failed":
+        _SEEN_KEYS.add(key)
 
     log.info(
         "MailRail recorded mail to %s via %s status=%s (event_id=%s)",
@@ -307,9 +356,18 @@ def format_settlement_receipt(
     network: str | None = None,
     asset: str | None = None,
 ) -> tuple[str, str]:
-    """Format an agent/customer receipt for a settled x402 purchase."""
-    if isinstance(amount, (int, float)) and not isinstance(amount, bool) and network is None and asset is None:
-        amount_text = f"{float(amount):.4f}"
+    """Format an agent/customer receipt for a settled x402 purchase.
+
+    Integer values (``int`` or integer ``str``) are always scaled as atomic wire
+    units (6 decimals for USDC) so a bare atomic int like ``10000`` never renders
+    as ``$10000.0000``. Explicit ``float`` values without ``network``/``asset``
+    are formatted as human USDC amounts.
+    """
+    if isinstance(amount, float) and network is None and asset is None:
+        if math.isnan(amount) or math.isinf(amount) or amount < 0:
+            amount_text = "n/a"
+        else:
+            amount_text = f"{amount:.4f}"
     else:
         amount_text = _wire_amount_text(amount, network, asset)
     subject = f"x402 Settlement Receipt: {resource} (${amount_text} USDC)"
@@ -324,6 +382,27 @@ def format_settlement_receipt(
         f"\nThank you for using the x402 autonomous agent marketplace."
     )
     return subject, body
+
+
+async def send_agent_mail_async(
+    to: str | None,
+    subject: str,
+    body: str,
+    event_id: str | None = None,
+    metadata: dict[str, Any] | None = None,
+    *,
+    notify_operator_after: bool = False,
+) -> dict[str, Any]:
+    """Non-blocking wrapper around ``send_agent_mail`` for async routes/tools."""
+    return await asyncio.to_thread(
+        send_agent_mail,
+        to,
+        subject,
+        body,
+        event_id,
+        metadata,
+        notify_operator_after=notify_operator_after,
+    )
 
 
 def dispatch_settlement_receipt(
@@ -353,6 +432,43 @@ def dispatch_settlement_receipt(
         body=body,
         event_id=(str(tx_hash) if tx_hash else None),
         metadata={"kind": "settlement-receipt"},
+    )
+
+
+async def dispatch_settlement_receipt_async(
+    *,
+    payer: str,
+    amount: Any,
+    resource: str,
+    tx_hash: str | None = None,
+    network: str | None = None,
+    asset: str | None = None,
+) -> dict[str, Any]:
+    """Non-blocking wrapper around ``dispatch_settlement_receipt`` for async handlers."""
+    return await asyncio.to_thread(
+        dispatch_settlement_receipt,
+        payer=payer,
+        amount=amount,
+        resource=resource,
+        tx_hash=tx_hash,
+        network=network,
+        asset=asset,
+    )
+
+
+async def process_inbound_mail_async(
+    sender: str,
+    subject: str,
+    body: str,
+    metadata: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Non-blocking wrapper around ``process_inbound_mail`` for async webhook/HTTP routes."""
+    return await asyncio.to_thread(
+        process_inbound_mail,
+        sender,
+        subject,
+        body,
+        metadata,
     )
  
  
