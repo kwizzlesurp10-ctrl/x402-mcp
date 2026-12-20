@@ -7,7 +7,9 @@ is fire-and-forget: failures are logged and never propagate to callers.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import threading
 import time
 from typing import Any
 
@@ -21,11 +23,13 @@ CityCallKind = str  # catalog | sample | paid_settle | paid_mcp | paid_probe | e
 # Non-mock providers coalesce this many city alerts into one outbound send.
 _CITY_BATCH_SIZE = 2
 _CITY_BATCH: list[dict[str, Any]] = []
+_CITY_BATCH_LOCK = threading.Lock()
 
 
 def reset_city_batch() -> None:
     """Drop buffered city alerts. Tests call this so batches do not leak."""
-    _CITY_BATCH.clear()
+    with _CITY_BATCH_LOCK:
+        _CITY_BATCH.clear()
 
 
 def _batches_city_alerts() -> bool:
@@ -179,10 +183,8 @@ def _city_mail_item(
     }
 
 
-def _flush_city_batch() -> dict[str, Any]:
+def _flush_city_batch(batch: list[dict[str, Any]]) -> dict[str, Any]:
     """Send one message covering every alert waiting in the batch."""
-    batch = list(_CITY_BATCH)
-    _CITY_BATCH.clear()
     subject = f"[City Network] batch ({len(batch)})"
     body = "\n\n".join(f"{item['subject']}\n{item['body']}" for item in batch)
     event_id = mailrail.event_key("city-batch", *[item["event_id"] for item in batch])
@@ -252,23 +254,64 @@ def notify_city_call(
                 event_id=item["event_id"],
                 metadata=item["metadata"],
             )
-        if any(pending["event_id"] == item["event_id"] for pending in _CITY_BATCH):
-            return {
-                "status": "deduplicated",
-                "delivered": False,
-                "event_id": item["event_id"],
-            }
-        _CITY_BATCH.append(item)
-        if len(_CITY_BATCH) < _CITY_BATCH_SIZE:
-            return {
-                "status": "batched",
-                "delivered": False,
-                "event_id": item["event_id"],
-            }
-        return _flush_city_batch()
+        batch_to_flush: list[dict[str, Any]] | None = None
+        with _CITY_BATCH_LOCK:
+            if any(pending["event_id"] == item["event_id"] for pending in _CITY_BATCH):
+                return {
+                    "status": "deduplicated",
+                    "delivered": False,
+                    "event_id": item["event_id"],
+                }
+            _CITY_BATCH.append(item)
+            if len(_CITY_BATCH) < _CITY_BATCH_SIZE:
+                return {
+                    "status": "batched",
+                    "delivered": False,
+                    "event_id": item["event_id"],
+                }
+            batch_to_flush = list(_CITY_BATCH)
+            _CITY_BATCH.clear()
+        return _flush_city_batch(batch_to_flush)
     except Exception as exc:  # noqa: BLE001 — must not break city product paths
         log.warning("City AgentMail dispatch failed (%s/%s): %s", call_kind, city_code, exc)
         return None
+
+
+async def notify_city_call_async(
+    call_kind: CityCallKind,
+    *,
+    city_code: str | None = None,
+    city_name: str | None = None,
+    state: str | None = None,
+    address: str | None = None,
+    channel: str = "http",
+    agent_id: str | None = None,
+    price: str | None = None,
+    verdict: str | None = None,
+    paid: bool | None = None,
+    tx_hash: str | None = None,
+    payer: str | None = None,
+    detail: str | None = None,
+    request_id: str | None = None,
+) -> dict[str, Any] | None:
+    """Non-blocking wrapper around ``notify_city_call`` for async handlers."""
+    return await asyncio.to_thread(
+        notify_city_call,
+        call_kind,
+        city_code=city_code,
+        city_name=city_name,
+        state=state,
+        address=address,
+        channel=channel,
+        agent_id=agent_id,
+        price=price,
+        verdict=verdict,
+        paid=paid,
+        tx_hash=tx_hash,
+        payer=payer,
+        detail=detail,
+        request_id=request_id,
+    )
 
 
 def verdict_from_report(report: dict[str, Any] | None) -> str | None:

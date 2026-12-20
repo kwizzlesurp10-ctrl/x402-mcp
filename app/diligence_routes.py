@@ -249,7 +249,7 @@ async def diligence_pack_post(request: Request) -> JSONResponse:
             city_name, state = spec.name, spec.state
         except KeyError:
             city_name, state = None, None
-        agentmail.notify_city_call(
+        await agentmail.notify_city_call_async(
             "paid_settle",
             city_code=code or None,
             city_name=city_name,

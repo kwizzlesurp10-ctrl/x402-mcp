@@ -49,7 +49,7 @@ def _catalog_payload() -> dict[str, Any]:
 async def list_us_cities(*, agent_id: str | None = None) -> dict[str, Any]:
     """Free machine catalog — same payload shape as GET /us/cities + MCP path."""
     payload = _catalog_payload()
-    agentmail.notify_city_call(
+    await agentmail.notify_city_call_async(
         "catalog",
         channel="mcp",
         agent_id=agent_id,
@@ -69,7 +69,7 @@ async def get_us_city_property_sample(
     try:
         mod = registry.get_city(code)
     except KeyError:
-        agentmail.notify_city_call(
+        await agentmail.notify_city_call_async(
             "error",
             city_code=code or None,
             channel="mcp",
@@ -91,7 +91,7 @@ async def get_us_city_property_sample(
             raw, spec=spec, address_fallback=spec.sample_address
         )
     except Exception as exc:  # noqa: BLE001 — surface upstream failure to agent
-        agentmail.notify_city_call(
+        await agentmail.notify_city_call_async(
             "error",
             city_code=spec.code,
             city_name=spec.name,
@@ -112,7 +112,7 @@ async def get_us_city_property_sample(
         }
 
     paid = gate.resource_url(spec)
-    agentmail.notify_city_call(
+    await agentmail.notify_city_call_async(
         "sample",
         city_code=spec.code,
         city_name=spec.name,
@@ -194,7 +194,7 @@ async def check_us_city_property(
     """
     resolved = _paid_url(city_code, address)
     if isinstance(resolved, dict):
-        agentmail.notify_city_call(
+        await agentmail.notify_city_call_async(
             "error",
             city_code=(city_code or "").strip().lower() or None,
             channel="mcp",
@@ -212,7 +212,7 @@ async def check_us_city_property(
         raw = await mod.check_property(addr)
         report = publish.prepare_city_report(raw, spec=spec, address_fallback=addr)
     except Exception:  # noqa: BLE001 — surface upstream failure to agent
-        agentmail.notify_city_call(
+        await agentmail.notify_city_call_async(
             "error",
             city_code=spec.code,
             city_name=spec.name,
@@ -231,7 +231,7 @@ async def check_us_city_property(
             "paid_url": url,
         }
 
-    agentmail.notify_city_call(
+    await agentmail.notify_city_call_async(
         "paid_mcp",
         city_code=spec.code,
         city_name=spec.name,

@@ -29,7 +29,7 @@ async def cities_alias() -> RedirectResponse:
 async def us_cities_catalog() -> JSONResponse:
     """Free catalog of network cities (no payment)."""
     cities = registry.list_cities()
-    agentmail.notify_city_call(
+    await agentmail.notify_city_call_async(
         "catalog",
         channel="http",
         price=settings.city_network_price,
@@ -66,7 +66,7 @@ async def us_city_sample(city_code: str) -> JSONResponse:
         )
     except Exception:
         log.warning("us/%s sample upstream failed", spec.code, exc_info=True)
-        agentmail.notify_city_call(
+        await agentmail.notify_city_call_async(
             "error",
             city_code=spec.code,
             city_name=spec.name,
@@ -80,7 +80,7 @@ async def us_city_sample(city_code: str) -> JSONResponse:
             spec=spec,
             address_fallback=spec.sample_address,
         )
-    agentmail.notify_city_call(
+    await agentmail.notify_city_call_async(
         "sample",
         city_code=spec.code,
         city_name=spec.name,

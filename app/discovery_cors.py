@@ -26,7 +26,6 @@ _DISCOVERY_PREFIXES = (
     "/agent/property-due-diligence",
     "/tasks/us-rental-diligence",
     "/x402/policy-check",
-    "/pulse",
     "/swarm/products/",
 )
 
