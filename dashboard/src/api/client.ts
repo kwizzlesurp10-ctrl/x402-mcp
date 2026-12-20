@@ -1,3 +1,42 @@
+import type { z } from "zod";
+import {
+  ApiValidationError,
+  DoctorResponseSchema,
+  HealthResponseSchema,
+  LedgerListSchema,
+  OtelSummaryResponseSchema,
+  SessionChannelDetailResponseSchema,
+  SessionChannelsResponseSchema,
+  StatsResponseSchema,
+  TelemetryResponseSchema,
+  WalletResponseSchema,
+  parseWithSchema,
+  type ApiEndpointFailure,
+  type OtelSummaryResponse,
+  type SessionChannelDetailResponse,
+  type SessionChannelsResponse,
+  type TimeWindow,
+} from "../schemas/api";
+
+export type {
+  ApiEndpointFailure,
+  AtomicUsdcString,
+  EndpointMetric,
+  ErrorCategory,
+  ErrorCategoryCount,
+  InvariantHealth,
+  OtelSummaryKpis,
+  OtelSummaryResponse,
+  RailKind,
+  RevenueTimeseriesPoint,
+  SessionChannel,
+  SessionChannelDetailResponse,
+  SessionChannelsResponse,
+  SessionReceipt,
+  TimeWindow,
+} from "../schemas/api";
+export { ApiValidationError, CANONICAL_CHAIN_ID, CANONICAL_PAY_TO, ERROR_CATEGORIES } from "../schemas/api";
+
 export const API_BASE = import.meta.env.VITE_PUBLIC_API_BASE_URL || "";
 export const API = import.meta.env.VITE_PUBLIC_API_BASE_URL || "";
 
@@ -152,13 +191,24 @@ export type SwarmAssessment = {
 export type SwarmRevenue = {
   scope?: "swarm_composites";
   note?: string;
-  total_spend_usdc: number; total_revenue_usdc: number; realized_margin_usdc: number;
-  ltv_cac: number | null; target_ltv_cac: number;
-  listed_count: number; listed_unsold_count?: number; sold_count: number;
+  total_spend_usdc: number;
+  total_revenue_usdc: number;
+  realized_margin_usdc: number;
+  ltv_cac: number | null;
+  target_ltv_cac: number;
+  listed_count: number;
+  listed_unsold_count?: number;
+  sold_count: number;
   products: Array<{
-    product_id: string; topic: string; cost_basis_usdc: number; price_usdc: number;
-    margin_usdc: number; status: string; ltv_cac_projected: number;
-    revenue_usdc?: number; sales_settled?: number;
+    product_id: string;
+    topic: string;
+    cost_basis_usdc: number;
+    price_usdc: number;
+    margin_usdc: number;
+    status: string;
+    ltv_cac_projected: number;
+    revenue_usdc?: number;
+    sales_settled?: number;
   }>;
   source_scores: Array<{ source: string; buys: number; spend_usdc: number; revenue_usdc: number; profit_score: number }>;
   recommendations: string[];
@@ -220,12 +270,6 @@ export type OsSnapshot = {
   system: { platform: string; python: string; process_count: number; uptime_seconds: number };
 };
 
-async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(`${API}${path}`);
-  if (!res.ok) throw new Error(`${path} failed: ${res.status}`);
-  return res.json() as Promise<T>;
-}
-
 export type WalletResponse = {
   receive_address: string | null;
   vault_address: string | null;
@@ -254,19 +298,112 @@ export type TelemetryResponse = {
   uptime_pct: number;
 };
 
+function httpStatusLabel(status: number, statusText?: string): string {
+  const cleanText = statusText?.trim();
+  if (cleanText) return `HTTP ${status} ${cleanText}`;
+  if (status === 401) return "HTTP 401 Unauthorized";
+  if (status === 403) return "HTTP 403 Forbidden";
+  if (status === 404) return "HTTP 404 Not Found";
+  if (status === 502) return "HTTP 502 Bad Gateway";
+  if (status === 503) return "HTTP 503 Service Unavailable";
+  if (status === 504) return "HTTP 504 Gateway Timeout";
+  return `HTTP ${status}`;
+}
+
+export function extractApiFailure(err: unknown, endpoint: string): ApiEndpointFailure {
+  if (err instanceof ApiValidationError) return err.failure;
+  return {
+    endpoint,
+    kind: "network",
+    httpStatus: null,
+    statusLabel: "NETWORK_UNREACHABLE",
+    message: err instanceof Error ? err.message : String(err),
+    timestamp: new Date().toISOString(),
+  };
+}
+
+async function fetchJsonRaw(path: string): Promise<unknown> {
+  let res: Response;
+  try {
+    res = await fetch(`${API}${path}`, {
+      headers: { Accept: "application/json" },
+    });
+  } catch (err) {
+    throw new ApiValidationError({
+      endpoint: path,
+      kind: "network",
+      httpStatus: null,
+      statusLabel: "NETWORK_UNREACHABLE",
+      message: err instanceof Error ? err.message : "Endpoint unreachable",
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  if (!res.ok) {
+    let detail = "";
+    try {
+      const text = await res.text();
+      if (text) detail = text.slice(0, 220);
+    } catch {
+      /* ignore body read error */
+    }
+    const label = httpStatusLabel(res.status, res.statusText);
+    throw new ApiValidationError({
+      endpoint: path,
+      kind: "http",
+      httpStatus: res.status,
+      statusLabel: label,
+      message: detail || `${path} returned ${label}`,
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  try {
+    return await res.json();
+  } catch (err) {
+    throw new ApiValidationError({
+      endpoint: path,
+      kind: "schema_drift",
+      httpStatus: res.status,
+      statusLabel: "INVALID_JSON",
+      message: err instanceof Error ? err.message : "Response body was not valid JSON",
+      timestamp: new Date().toISOString(),
+    });
+  }
+}
+
+async function getValidatedJson<T>(path: string, schema: z.ZodType<T>): Promise<T> {
+  const raw = await fetchJsonRaw(path);
+  return parseWithSchema(schema, raw, path);
+}
+
+async function getJson<T>(path: string): Promise<T> {
+  const raw = await fetchJsonRaw(path);
+  return raw as T;
+}
+
 export const api = {
-  health: () => getJson<HealthResponse>("/health"),
-  stats: () => getJson<StatsResponse>("/stats"),
-  doctor: () => getJson<{ checks: DoctorCheck[]; summary: { ready: boolean; fail?: number } }>("/doctor"),
-  ledgerSpend: () => getJson<LedgerRow[]>("/ledger/spend"),
-  ledgerRevenue: () => getJson<LedgerRow[]>("/ledger/revenue"),
-  wallet: () => getJson<WalletResponse>("/wallet"),
+  otelSummary: (window: TimeWindow = "24h"): Promise<OtelSummaryResponse> =>
+    getValidatedJson(`/telemetry/summary?window=${encodeURIComponent(window)}`, OtelSummaryResponseSchema),
+  sessions: (): Promise<SessionChannelsResponse> =>
+    getValidatedJson("/sessions", SessionChannelsResponseSchema),
+  sessionDetail: (channelId: string): Promise<SessionChannelDetailResponse> =>
+    getValidatedJson(
+      `/sessions/${encodeURIComponent(channelId)}`,
+      SessionChannelDetailResponseSchema,
+    ),
+  health: () => getValidatedJson("/health", HealthResponseSchema),
+  stats: () => getValidatedJson("/stats", StatsResponseSchema),
+  doctor: () => getValidatedJson("/doctor", DoctorResponseSchema),
+  ledgerSpend: () => getValidatedJson("/ledger/spend", LedgerListSchema),
+  ledgerRevenue: () => getValidatedJson("/ledger/revenue", LedgerListSchema),
+  wallet: () => getValidatedJson("/wallet", WalletResponseSchema),
   pulse: () => getJson<PulseResponse>("/pulse"),
   os: () => getJson<OsSnapshot>("/os"),
   swarmProducts: () => getJson<SwarmProduct[]>("/swarm/products"),
   swarmRevenue: () => getJson<SwarmRevenue>("/swarm/revenue"),
   swarmAssessment: () => getJson<SwarmAssessment>("/swarm/assessment"),
-  telemetry: () => getJson<TelemetryResponse>("/telemetry"),
+  telemetry: () => getValidatedJson("/telemetry", TelemetryResponseSchema),
   usCities: () => getJson<CityCatalog>("/us/cities"),
   demand: () => getJson<DemandReport>("/demand"),
   probe: (url: string, method = "GET") =>
