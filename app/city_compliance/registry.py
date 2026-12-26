@@ -74,12 +74,15 @@ def public_codes() -> tuple[str, ...]:
 
 def list_cities() -> list[dict[str, Any]]:
     from app.city_compliance import gate
+    from app.city_compliance.coverage import product_mode_for_city
     from app.config import settings
+    from app.property_lookup import questions_for_city
 
     base = settings.public_base_url.rstrip("/")
     out: list[dict[str, Any]] = []
     for mod in public_modules():
         spec: CitySpec = mod.SPEC
+        mode = product_mode_for_city(spec.code)
         out.append(
             {
                 "code": spec.code,
@@ -88,6 +91,8 @@ def list_cities() -> list[dict[str, Any]]:
                 "service_name": spec.service_name,
                 "price": gate.price_for(spec),
                 "network": settings.x402_default_network,
+                "product_mode": mode,
+                "questions": questions_for_city(spec.code, mode),
                 "paid_url": f"{base}/us/{spec.code}/property-check",
                 "sample_url": f"{base}/us/{spec.code}/property-check/sample",
                 "sample_address": spec.sample_address,
