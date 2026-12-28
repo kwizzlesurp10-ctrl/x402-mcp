@@ -47,6 +47,7 @@ from app.models import BuildSellerRequirementsInput, GetPaymentRequirementsInput
 
 from app.ops_events import event_stream, format_sse
 from app.operator_auth import is_operator, redact_agent_ids, require_operator
+from app.property_lookup import LookupAnswerIn, answer_question
 from app.payment_rails import build_payment_rails
 from app.a2a_discovery import resolve_agent_card
 from app.probe_rate_limit import ProbeRateLimitExceeded, probe_rate_limiter
@@ -641,11 +642,33 @@ _MISSION_CONTROL_HEADERS = {
 
 @app.get("/", include_in_schema=False, response_class=HTMLResponse)
 async def root(request: Request) -> HTMLResponse:
-    """Public A2A marketplace. The operator SPA stays on /dashboard."""
+    """Yes/no property lookup. The agent marketplace stays on /agents."""
+    return HTMLResponse(
+        _lookup_html(),
+        headers=_MISSION_CONTROL_HEADERS,
+    )
+
+
+@app.get("/agents", include_in_schema=False, response_class=HTMLResponse)
+async def agents_marketplace(request: Request) -> HTMLResponse:
+    """Public A2A marketplace. Moved off / so the property lookup can be the front door."""
     return HTMLResponse(
         _marketplace_html(),
         headers=_MISSION_CONTROL_HEADERS,
     )
+
+
+@app.post("/lookup/answer", include_in_schema=False)
+async def lookup_answer(body: LookupAnswerIn) -> JSONResponse:
+    """Classify a city report the caller already paid for. Does not fetch or charge."""
+    encoded = json.dumps(body.report)
+    if len(encoded) > 200_000:
+        raise HTTPException(status_code=413, detail="report too large")
+    try:
+        result = answer_question(body.question, body.report)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse(result)
 
 
 # Directories render a seller's favicon next to its listing — x402scan pulls
@@ -675,11 +698,20 @@ async def favicon() -> Response:
 # single-file terminal if the SPA bundle is missing (e.g. partial checkouts).
 _MC_DIST = Path(__file__).resolve().parent / "static" / "mission_control"
 _MARKETPLACE_HTML = Path(__file__).resolve().parent / "static" / "a2a_marketplace" / "index.html"
+_LOOKUP_HTML = Path(__file__).resolve().parent / "static" / "property_lookup" / "index.html"
 _BASE_APP_ID_META = '<meta name="base:app_id" content="6a7018e2a8c4f2b6db3b3e71" />'
 
 
+def _lookup_html() -> str:
+    """Yes/no property page for GET /. Same origin as the paid city check, so no extra host."""
+    html = _LOOKUP_HTML.read_text(encoding="utf-8")
+    if "base:app_id" not in html:
+        html = html.replace("<head>", f"<head>\n{_BASE_APP_ID_META}", 1)
+    return html
+
+
 def _marketplace_html() -> str:
-    """Static marketplace for GET /. The Docker SPA copy only replaces mission_control/."""
+    """Static marketplace for GET /agents. The Docker SPA copy only replaces mission_control/."""
     html = _MARKETPLACE_HTML.read_text(encoding="utf-8")
     if "base:app_id" not in html:
         html = html.replace("<head>", f"<head>\n{_BASE_APP_ID_META}", 1)
