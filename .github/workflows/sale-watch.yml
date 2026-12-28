@@ -4,10 +4,10 @@ name: sale watch
 # manufacture: a payment into the storefront's receive wallet from a wallet that
 # is NOT ours. That is a stranger's agent actually buying.
 #
-# Chain scans only cover the last ~2 hours of blocks; RPC 429s and delayed
-# self-hosted runs can leave blind spots. The storefront ledger (authoritative
-# for settled sales on this box) is merged in every run so dedupe recovers
-# anything that fell out of the block window. When one appears, the job opens a
+# Chain scans cover CHAIN_LOOKBACK_HOURS (default 14d). Sibling services that
+# share payTo never write /ledger/revenue — on-chain Transfer logs are the sale
+# source of truth; the ledger only enriches product_id when present. When one
+# appears, the job opens a
 # GitHub issue — the run stays green; the ISSUE is the alert, not a failed run.
 #
 # Caveat: if a second operator box ever buys from this storefront with its own
@@ -37,10 +37,11 @@ jobs:
         0xce2b941f877cc96b26fdd4a7eb2c1ef4b7369a51
       STOREFRONT_URL: 'https://x402-mcp.onrender.com'
       MAX_SALE_ALERTS_PER_RUN: '15'
-      LEDGER_LOOKBACK_HOURS: '12'
+      CHAIN_LOOKBACK_HOURS: '336'
+      SALE_WATCH_BOOTSTRAP_MAX_BLOCKS: '3500000'
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      PYTHONPATH: scripts
+      PYTHONPATH: .:scripts
     steps:
       - uses: actions/checkout@v5
 

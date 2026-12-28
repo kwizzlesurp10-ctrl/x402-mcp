@@ -326,7 +326,7 @@ def test_chain_strangers_skips_on_head_lag_and_main_uses_ledger_fallback(
         "fetch_transfer_logs",
         side_effect=RpcHeadLagError("all endpoints lag", head_block=None),
     ):
-        strangers, ok = sale_watch_run._chain_strangers(usdc, pay_to, ours)
+        strangers, ok, _start, _end = sale_watch_run._chain_strangers(usdc, pay_to, ours)
 
     assert strangers == []
     assert ok is False
@@ -338,6 +338,7 @@ def test_chain_strangers_skips_on_head_lag_and_main_uses_ledger_fallback(
         block=None,
         product_id="mn-property-check",
         source="ledger",
+        source_service="x402-mcp.onrender.com",
     )
     opened: list[tuple[str, str]] = []
 
