@@ -1,6 +1,14 @@
 # x402-mcp project changes (isolated scope)
 
 This file documents deltas **only** within this repository (`x402-mcp/`).
+
+## Ledger vs on-chain reconcile + sale-watch chain primary (2026-12-09)
+
+- **Root cause:** `/ledger/revenue` only records settlements on this host; sibling storefronts sharing `payTo` never append rows. Sale-watch used a ~2h block window at the wrong blocks/hour ratio, so chain scans missed older shared-payTo transfers.
+- **`GET /ledger/reconcile`:** read-only diff of Base USDC `Transfer` logs vs ledger rows (`missing_from_ledger`, source-service hint).
+- **sale-watch:** 14d bootstrap (timestamp binary search + cursor), chain-primary merge, duplicate tx skip on ledger append, `SALE_WATCH_DRY_RUN` helper script.
+- Tests: `tests/test_ledger_chain_reconcile.py`, `tests/test_sale_watch_cursor.py`.
+
 If this clone sits inside a larger parent workspace, use this manifest for goal
 verification instead of a repo-wide `git status` of the parent tree.
 
