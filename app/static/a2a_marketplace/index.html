@@ -5,6 +5,40 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>x402PrincipalA2A — US City Compliance & Base Intelligence</title>
+<meta name="description" content="Accountless x402 v2 ($0.01–$1.50 USDC on Base) open-data municipal property compliance across 17 US cities, Base L2 gas/finality intelligence, MCP Streamable HTTP, and A2A JSON-RPC." />
+<link rel="canonical" href="https://x402-mcp.onrender.com/" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<meta property="og:title" content="x402PrincipalA2A — US City Compliance & Base Intelligence" />
+<meta property="og:description" content="Pay-per-call US municipal property compliance (17 cities) and Base L2 execution intelligence via x402 v2 USDC, MCP, and A2A." />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://x402-mcp.onrender.com/" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="x402PrincipalA2A — US City Compliance & Base Intelligence" />
+<meta name="twitter:description" content="Pay-per-call US municipal property compliance (17 cities) and Base L2 intelligence via x402 v2 USDC, MCP, and A2A." />
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://x402-mcp.onrender.com/#organization",
+      "name": "Keith S. · kwizzlesurp.com · Sevtech · Dragon&PandaDuo",
+      "url": "https://kwizzlesurp.com",
+      "email": "kwizzlesurp10@gmail.com"
+    },
+    {
+      "@type": "WebApplication",
+      "@id": "https://x402-mcp.onrender.com/#app",
+      "name": "US City Open-Data Compliance Network (x402-mcp)",
+      "url": "https://x402-mcp.onrender.com/",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "All",
+      "publisher": { "@id": "https://x402-mcp.onrender.com/#organization" },
+      "description": "Accountless x402 v2 USDC micropayment gateway on Base mainnet for 17-city US municipal property compliance, Base L2 gas/finality telemetry, MCP Streamable HTTP, and A2A JSON-RPC."
+    }
+  ]
+}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -101,9 +135,16 @@
     <h1>US City Open-Data Compliance & Base Intelligence</h1>
     <p class="sub">Accountless USDC micropayments for autonomous agents. Real municipal compliance data and Base L2 execution tools. Zero custody. Instant settlement on Base mainnet.</p>
     <div class="cta-row">
-      <a class="btn btn-primary" href="https://x402-mcp.onrender.com/us/cities" target="_blank">Probe Free Catalog</a>
-      <a class="btn btn-secondary" href="https://x402-mcp.onrender.com/.well-known/agent-card.json" target="_blank">View Agent Card</a>
-      <a class="btn btn-secondary" href="https://x402-mcp.onrender.com/llms.txt" target="_blank">llms.txt</a>
+      <a class="btn btn-primary" href="/us/cities" target="_blank">Probe Free Catalog</a>
+      <a class="btn btn-secondary" href="/.well-known/agent-card.json" target="_blank">A2A Agent Card</a>
+      <a class="btn btn-secondary" href="/mcp" target="_blank">MCP Manifest</a>
+      <a class="btn btn-secondary" href="/openapi.json" target="_blank">OpenAPI 3.1</a>
+      <a class="btn btn-secondary" href="/llms.txt" target="_blank">llms.txt</a>
+      <a class="btn btn-secondary" href="/server.json" target="_blank">server.json</a>
+    </div>
+    <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap; margin-top:1.25rem;">
+      <a href="https://24klabs.ai/listing/us-city-open-data-compliance-network" target="_blank" rel="noopener noreferrer"><img src="https://24klabs.ai/card.svg?resource=https%3A%2F%2Fx402-mcp.onrender.com%2F.well-known%2Fx402" alt="US City Open-Data Compliance Network on the 24K Labs curated list" style="max-height:48px; border-radius:6px;" /></a>
+      <a href="https://x402.fuchss.app/endpoint?resource=https%3A%2F%2Fx402-mcp.onrender.com%2F.well-known%2Fx402" target="_blank" rel="noopener noreferrer"><img src="https://x402.fuchss.app/badge.svg?resource=https%3A%2F%2Fx402-mcp.onrender.com%2F.well-known%2Fx402" alt="x402-index trust badge" style="height:28px;" /></a>
     </div>
   </header>
   <section id="discovery">
@@ -131,23 +172,26 @@
     </div>
   </section>
   <section id="operator">
-    <h2>Operator View</h2>
-    <p class="section-desc">Live-style metrics from the production node. Fixture cleanup and additional city reliability work in progress.</p>
+    <h2>Operator &amp; Discovery Surfaces</h2>
+    <p class="section-desc">Live production metrics and machine-readable discovery endpoints for x402 v2, MCP, A2A, and OpenAPI clients.</p>
     <div class="metrics-row">
       <div class="metric-card"><div class="val">$24.5+</div><div class="label">Revenue (USDC)</div></div>
       <div class="metric-card"><div class="val">756+</div><div class="label">Settled transactions</div></div>
       <div class="metric-card"><div class="val">22</div><div class="label">Paid listings</div></div>
-      <div class="metric-card"><div class="val">21+</div><div class="label">MCP tools</div></div>
+      <div class="metric-card"><div class="val">21</div><div class="label">MCP tools</div></div>
     </div>
     <div class="cta-row">
-      <a class="btn btn-secondary" href="https://x402-mcp.onrender.com/" target="_blank">Live Dashboard</a>
-      <a class="btn btn-secondary" href="https://x402-mcp.onrender.com/.well-known/funding.json" target="_blank">funding.json</a>
-      <a class="btn btn-secondary" href="https://x402-mcp.onrender.com/.well-known/agentic-market.json" target="_blank">Agentic.Market</a>
+      <a class="btn btn-secondary" href="/dashboard">Operator Dashboard</a>
+      <a class="btn btn-secondary" href="/.well-known/x402" target="_blank">.well-known/x402</a>
+      <a class="btn btn-secondary" href="/.well-known/funding.json" target="_blank">funding.json</a>
+      <a class="btn btn-secondary" href="/.well-known/agentic-market.json" target="_blank">Agentic.Market</a>
+      <a class="btn btn-secondary" href="/agents.txt" target="_blank">agents.txt</a>
+      <a class="btn btn-secondary" href="/llms-full.txt" target="_blank">llms-full.txt</a>
     </div>
   </section>
   <footer>
-    <p>x402PrincipalA2A · SEVTECH · <a href="https://x402-mcp.onrender.com">x402-mcp.onrender.com</a></p>
-    <p style="margin-top:0.4rem;">Non-custodial · Base mainnet USDC · Payment proof required for paid resources · payTo 0x0d25A44f74868eCE53B305C97139CF4B62963410</p>
+    <p><strong>Keith S.</strong> · <a href="https://kwizzlesurp.com" target="_blank" rel="noopener noreferrer">kwizzlesurp.com</a> · Sevtech · Dragon&amp;PandaDuo · <a href="mailto:kwizzlesurp10@gmail.com">kwizzlesurp10@gmail.com</a> · Minneapolis, MN, USA</p>
+    <p style="margin-top:0.4rem;">Non-custodial · Base mainnet USDC (<a href="https://basescan.org/token/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" target="_blank" rel="noopener noreferrer">0x8335…2913</a>) · payTo <a href="https://basescan.org/address/0x0d25A44f74868eCE53B305C97139CF4B62963410" target="_blank" rel="noopener noreferrer">0x0d25A44f74868eCE53B305C97139CF4B62963410</a></p>
   </footer>
 </div>
 <script>
@@ -157,7 +201,8 @@ const skills = [
   { id: "property", name: "Property Due Diligence Agent", desc: "Address-level rental license / violation check across 17 cities. Returns compliance verdict.", price: "$0.01", type: "paid", endpoint: "GET /agent/property-due-diligence?city_code=&address=", sample: "https://x402-mcp.onrender.com/us/mn/property-check/sample" },
   { id: "tx-decision", name: "Base Transaction Decision", desc: "Recommendation whether to submit a Base transaction now or wait. Returns fee estimates.", price: "$0.01", type: "paid", endpoint: "GET /base/tx-decision", sample: null },
   { id: "finality", name: "Base Transaction Finality Check", desc: "Classify a Base mainnet tx hash as pending, unsafe, safe, or finalized.", price: "$0.01", type: "paid", endpoint: "GET /base/finality-check", sample: null },
-  { id: "pulse", name: "Pulse / Base Intelligence", desc: "Fresh Base network pulse and composite products.", price: "$0.05", type: "paid", endpoint: "GET /pulse", sample: "https://x402-mcp.onrender.com/pulse" }
+  { id: "pulse", name: "Base Network Pulse", desc: "Free live Base network pulse snapshot and telemetry index.", price: "Free", type: "free", endpoint: "GET /pulse", sample: "https://x402-mcp.onrender.com/pulse" },
+  { id: "rental-pack", name: "US Multi-Address Rental Diligence Pack", desc: "Batch compliance & risk report across up to 10 US properties in one x402 settlement.", price: "$1.50", type: "paid", endpoint: "POST /tasks/us-rental-diligence", sample: null }
 ];
 const cities = [
   { code: "mn", name: "Minneapolis", sample: "https://x402-mcp.onrender.com/us/mn/property-check/sample" },

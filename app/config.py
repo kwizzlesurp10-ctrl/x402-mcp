@@ -258,6 +258,13 @@ class Settings(BaseSettings):
     # nominally since it exists to prove the integration, not to sell.
     middleware_pilot_price: str = "$0.001"
 
+    # "Pay-as-you-go access" credit pack: small denomination so users don't
+    # commit to large up-front sums. Each call costs one unit (~$0.01 on Base).
+    # Front-end can display "x credits remaining" without exposing CAIP-2 or
+    # wallet details; the server redeems credits into x402 settlement silently.
+    access_credit_pack_price: str = "$0.05"
+    access_credit_pack_size: int = 5
+
     # Base transaction finality check (app/finality_check.py) -- the first real
     # paid product gated via the middleware pilot rather than a hand-rolled
     # challenge/verify/settle path. Priced like /base/tx-decision: a cheap

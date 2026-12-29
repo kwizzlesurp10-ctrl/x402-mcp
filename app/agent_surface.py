@@ -403,7 +403,22 @@ def well_known_x402() -> dict[str, Any]:
     base = _base()
     catalog = paid_resources()
     swarm_listed = _swarm_purchase_resources(base)
-    all_paid_details = catalog + swarm_listed
+    all_paid_details = [
+        {
+            **r,
+            "asset": r.get("asset") or BASE_USDC,
+            "amount": (
+                str(r["amount"])
+                if "amount" in r
+                else (
+                    "0"
+                    if r.get("price") == "free"
+                    else str(_price_to_atomic_usdc(str(r.get("price", "$0.01"))))
+                )
+            ),
+        }
+        for r in (catalog + swarm_listed)
+    ]
     return {
         "version": 1,
         "x402_version": 2,
@@ -426,6 +441,8 @@ def well_known_x402() -> dict[str, Any]:
             "server_card": f"{_base()}/.well-known/mcp/server-card.json",
         },
         "docs": f"{_base()}/llms.txt",
+        "docs_full": f"{_base()}/llms-full.txt",
+        "agents_txt": f"{_base()}/agents.txt",
         "agent_card": f"{_base()}/.well-known/agent-card.json",
         "agents": f"{_base()}/.well-known/agents.json",
         "agentic_market": f"{_base()}/.well-known/agentic-market.json",
@@ -1386,9 +1403,9 @@ def agents_json() -> dict[str, Any]:
             "id": "us-city-compliance-network",
             "name": "US City Open-Data Property Compliance Network",
             "description": f"Address-level housing license, building violation, and code compliance checks across {len(cities)} US jurisdictions.",
-            "roi_value_proposition": "Instant property compliance intelligence covering 18 metropolitan jurisdictions with zero setup.",
+            "roi_value_proposition": f"Instant property compliance intelligence covering {len(cities)} metropolitan jurisdictions with zero setup.",
             "latency_sla": "p95 < 600ms",
-            "data_provenance": "Municipal open data portals (Minneapolis, Seattle, NYC, Chicago, Denver, SF, LA, Boston, Philly, Orlando, NOLA, MoCo, Gainesville, KC, Austin, Miami, Atlanta, San Diego)",
+            "data_provenance": f"Municipal open data portals ({', '.join(c['name'] for c in cities)})",
             "catalog_url": f"{base}/us/cities",
             "method": "GET",
             "pricing": {
@@ -1463,8 +1480,9 @@ def agents_json() -> dict[str, Any]:
         "homepage": base,
         "documentation": f"{base}/llms.txt",
         "provider": {
-            "name": "SEVTECH",
-            "url": REPO_URL,
+            "name": "Keith S. · kwizzlesurp.com · Sevtech · Dragon&PandaDuo",
+            "url": "https://kwizzlesurp.com",
+            "repository": REPO_URL,
             "contact_email": settings.contact_email,
             "mailrail": settings.mailrail_from_address if settings.mailrail_enabled else settings.contact_email,
             "receive_address": pay_to,
@@ -1478,7 +1496,7 @@ def agents_json() -> dict[str, Any]:
             "manifest": f"{base}/.well-known/mcp",
             "server_card": f"{base}/.well-known/mcp/server-card.json",
             "streamable_http": f"{base}/mcp/mcp",
-            "sse": f"{base}/mcp/sse",
+            "sse": f"{base}/mcp-sse/sse",
         },
         "agent_card": f"{base}/.well-known/agent-card.json",
         "agentic_market": f"{base}/.well-known/agentic-market.json",
@@ -1494,6 +1512,7 @@ def agents_json() -> dict[str, Any]:
 def ai_plugin_json() -> dict[str, Any]:
     """Standard AI Plugin Manifest for OpenAI, LangChain, AutoGPT, and Cursor agents."""
     base = _base()
+    city_count = _municipal_jurisdiction_count()
     return {
         "schema_version": "v1",
         "name_for_human": "x402 Micropayments & Compliance Network",
@@ -1503,7 +1522,7 @@ def ai_plugin_json() -> dict[str, Any]:
         ),
         "description_for_model": (
             "Autonomous agent interface for instant $0.01-$1.50 USDC pay-per-call data services. "
-            "Includes US 18-city property compliance screening (code violations, rental licenses, condemnation), "
+            f"Includes US {city_count}-city property compliance screening (code violations, rental licenses, condemnation), "
             "live Base mainnet EIP-1559 gas decision optimization, and multi-address rental diligence packs. "
             "Payments settle gaslessly on Base (eip155:8453) using HTTP 402 and EIP-3009 transfer authorizations. "
             "Provides free sample endpoints for shape verification before executing paid lookups."
@@ -1518,7 +1537,7 @@ def ai_plugin_json() -> dict[str, Any]:
         },
         "logo_url": f"{base}/favicon.svg",
         "contact_email": settings.contact_email,
-        "legal_info_url": "https://github.com/kwizzlesurp10-ctrl/x402-mcp/blob/main/LICENSE",
+        "legal_info_url": "https://github.com/kwizzlesurp10-ctrl/x402-mcp/blob/master/LICENSE",
     }
 
 
@@ -1722,7 +1741,8 @@ def agentic_market_json() -> dict[str, Any]:
             "name": "US City Open-Data Property Compliance Network",
             "type": "data-api",
             "description": f"Real-time municipal property compliance records across {len(cities)} US jurisdictions.",
-            "url": f"{base}/us/cities",
+            "url": f"{base}/us/{{city_code}}/property-check",
+            "catalog_url": f"{base}/us/cities",
             "method": "GET",
             "pricing": {
                 "amount": city_price.replace("$", ""),
@@ -1817,3 +1837,126 @@ def agentic_market_json() -> dict[str, Any]:
         **({"ownershipProofs": ownership_proofs()} if ownership_proofs() else {}),
     }
 
+
+
+def agents_txt() -> str:
+    """Machine-readable agent crawling permissions and x402 settlement metadata."""
+    base = _base()
+    fund = funding()
+    return "\n".join(
+        [
+            "# agents.txt for x402-mcp (US City Open-Data Compliance Network)",
+            "User-agent: *",
+            "Allow: /",
+            "Allow: /.well-known/",
+            "Allow: /server.json",
+            "Allow: /openapi.json",
+            "Allow: /llms.txt",
+            "Allow: /llms-full.txt",
+            "Allow: /agents.txt",
+            "Allow: /a2a",
+            "Allow: /mcp",
+            "Allow: /health",
+            "Allow: /us/cities",
+            "Allow: /pulse",
+            "Disallow: /dashboard",
+            "",
+            "# Agent Protocol Endpoints",
+            f"Agent-Card: {base}/.well-known/agent-card.json",
+            f"Agents-Json: {base}/.well-known/agents.json",
+            f"MCP: {base}/mcp",
+            f"A2A: {base}/a2a",
+            f"Catalog: {base}/.well-known/x402",
+            f"OpenAPI: {base}/openapi.json",
+            f"LLMS-Txt: {base}/llms.txt",
+            f"LLMS-Full: {base}/llms-full.txt",
+            f"Funding: {base}/.well-known/funding.json",
+            "",
+            "# Settlement & Payment Details",
+            "Payment-Protocol: x402",
+            "Payment-Version: 2",
+            f"Payment-Network: {settings.x402_default_network}",
+            f"Payment-Asset: {BASE_USDC}",
+            f"Pay-To: {fund['payTo']}",
+            "Operator: Keith S. · kwizzlesurp.com · Sevtech · Dragon&PandaDuo",
+            f"Contact: {settings.contact_email}",
+            "",
+        ]
+    )
+
+
+def llms_full_txt() -> str:
+    """Expanded technical reference for autonomous agents and LLM developers."""
+    base = _base()
+    fund = funding()
+    city_count = _municipal_jurisdiction_count()
+    details = well_known_x402().get("resource_details", [])
+    lines = [
+        llms_txt().rstrip(),
+        "",
+        "## Full Machine Discovery Manifests",
+        f"- Landing Page: {base}/",
+        f"- x402 v2 Catalog: {base}/.well-known/x402",
+        f"- A2A Agent Card: {base}/.well-known/agent-card.json",
+        f"- Agents Registry: {base}/.well-known/agents.json",
+        f"- Agents Permissions: {base}/agents.txt",
+        f"- MCP Streamable HTTP: {base}/mcp",
+        f"- MCP Server Card: {base}/.well-known/mcp/server-card.json",
+        f"- Official MCP Registry Manifest: {base}/server.json",
+        f"- OpenAPI 3.1 Spec: {base}/openapi.json",
+        f"- Funding Manifest: {base}/.well-known/funding.json",
+        f"- Sitemap: {base}/sitemap.xml",
+        "",
+        "## Settlement & Operator Identity",
+        f"- Network: {settings.x402_default_network} (Base Mainnet, chainId 8453)",
+        f"- Asset: {BASE_USDC} (USDC, 6 decimals)",
+        f"- PayTo: {fund['payTo']} ({fund['explorer']})",
+        "- Headers: PAYMENT-REQUIRED (challenge), PAYMENT-SIGNATURE (auth), PAYMENT-RESPONSE (receipt)",
+        f"- Municipal Coverage: {city_count} public US jurisdictions",
+        "- Operator: Keith S. · kwizzlesurp.com · Sevtech · Dragon&PandaDuo (Minneapolis, MN, USA)",
+        f"- Contact: {settings.contact_email}",
+        "",
+        "## Complete Resource Inventory",
+    ]
+    for item in details:
+        method = item.get("method", "GET")
+        url = item.get("url", "")
+        price = item.get("price", "")
+        amount = item.get("amount", "")
+        what = item.get("what", "")
+        lines.append(f"- {method} {url} ({price} / {amount} atomic USDC): {what}")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def sitemap_xml() -> str:
+    """XML sitemap covering public landing and free machine-discovery routes."""
+    base = _base()
+    paths = [
+        "/",
+        "/llms.txt",
+        "/llms-full.txt",
+        "/agents.txt",
+        "/openapi.json",
+        "/server.json",
+        "/health",
+        "/mcp",
+        "/a2a",
+        "/us/cities",
+        "/pulse",
+        "/.well-known/x402",
+        "/.well-known/agent-card.json",
+        "/.well-known/agents.json",
+        "/.well-known/mcp.json",
+        "/.well-known/funding.json",
+    ]
+    url_entries = "\n".join(
+        f"  <url><loc>{base}{p}</loc><changefreq>daily</changefreq></url>"
+        for p in paths
+    )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{url_entries}\n"
+        "</urlset>\n"
+    )

@@ -6,6 +6,12 @@ from app.payment_rails import build_payment_rails
 from app.tools_registry import TOOL_SPECS
 
 
+def _revenue_facilitator_url() -> str:
+    from app.x402_services import _facilitator_url_for, resolve_revenue_network
+
+    return _facilitator_url_for(resolve_revenue_network())
+
+
 def build_mcp_manifest() -> dict:
     tools = [
         {
@@ -53,7 +59,7 @@ def build_mcp_manifest() -> dict:
         "x402": {
             "protocol_version": "v2",
             "default_network": settings.x402_default_network,
-            "facilitator_url": settings.x402_facilitator_url,
+            "facilitator_url": _revenue_facilitator_url(),
             "headers": {
                 "payment_required": "PAYMENT-REQUIRED",
                 "payment_signature": "PAYMENT-SIGNATURE",

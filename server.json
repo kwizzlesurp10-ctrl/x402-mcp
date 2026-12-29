@@ -15,11 +15,11 @@
     },
     {
       "type": "sse",
-      "url": "https://x402-mcp.onrender.com/sse"
+      "url": "https://x402-mcp.onrender.com/mcp-sse/sse"
     }
   ],
   "x402": {
-    "version": "1.2",
+    "version": "2",
     "network": "eip155:8453",
     "chainId": 8453,
     "token": "USDC",
