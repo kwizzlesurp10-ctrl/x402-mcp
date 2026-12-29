@@ -430,7 +430,7 @@ def test_well_known_x402_trust_txt() -> None:
     assert response.headers["content-type"].startswith("text/plain")
     assert (
         response.text.strip()
-        == "x402-trust-verification=v1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAED_SXABnyL3_8nO1W_OsGPFjvKwfqyT3rOKfV93d5NS_uTyl8k9H9Xlfz7i3mnfYKyXZbuNMMtdMc-36uT4Y8YA"
+        == "x402-trust-verification=v1:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE9nMJJrdlr83qeWG8NjEjCQMvN21yLZKxHGBVuLRtqLrlM6VAQWPoUvy1AVUKloZq43tfNkDi6RLjupmjTu8rpg"
     )
 
 
