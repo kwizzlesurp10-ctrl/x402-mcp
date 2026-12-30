@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { CopyButton } from "./CopyButton";
 
 export type PaletteAction = {
@@ -22,11 +22,12 @@ export function CommandPalette({
 }) {
   const [query, setQuery] = useState("");
 
-  useEffect(() => {
-    if (!open) setQuery("");
-  }, [open]);
-
   if (!open) return null;
+
+  const handleClose = () => {
+    setQuery("");
+    onClose();
+  };
 
   const q = query.toLowerCase();
   const filtered = actions.filter((a) => a.label.toLowerCase().includes(q));
@@ -34,7 +35,7 @@ export function CommandPalette({
   return (
     <div
       style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 20 }}
-      onClick={onClose}
+      onClick={handleClose}
       role="dialog"
       aria-label="Command palette"
     >
@@ -46,7 +47,7 @@ export function CommandPalette({
         <h3>Command palette</h3>
         <input
           autoFocus
-          placeholder="Jump to panel, toggle demo…"
+          placeholder="Jump to panel or action…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           style={{ width: "100%", marginBottom: 8 }}

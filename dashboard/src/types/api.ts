@@ -112,3 +112,21 @@ export type ConnectionStatus = "connected" | "polling" | "disconnected";
 
 export type DensityMode = "guided" | "standard" | "operator";
 
+export type {
+  ApiEndpointFailure,
+  AtomicUsdcString,
+  EndpointMetric,
+  ErrorCategory,
+  ErrorCategoryCount,
+  InvariantHealth,
+  OtelSummaryKpis,
+  OtelSummaryResponse,
+  RailKind,
+  RevenueTimeseriesPoint,
+  SessionChannel,
+  SessionChannelDetailResponse,
+  SessionChannelsResponse,
+  SessionReceipt,
+  TimeWindow,
+} from "../schemas/api";
+

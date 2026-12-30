@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import type { CityCatalogItem, DemandReport, LedgerRow, SwarmProduct } from "../api/client";
 import type { StreamEvent } from "../hooks/useSSE";
 import { CopyButton } from "./CopyButton";
-import { demoCities } from "../fixtures/demo";
 import { mergeStorefrontCalls, type ActiveCall } from "../utils/storefront";
 
 import { API_BASE } from "../api/client";
@@ -13,7 +12,6 @@ export function ActiveStorefront({
   activityEvents: _activityEvents = [],
   cities = null,
   demand = null,
-  demo = false,
 }: {
   products: SwarmProduct[];
   revenueRows?: LedgerRow[];
@@ -24,17 +22,15 @@ export function ActiveStorefront({
 }) {
   const origin = API_BASE || (typeof window !== "undefined" ? window.location.origin : "");
 
-  const catalogCities = demo ? demoCities : cities;
-
   const allCalls = useMemo(
     () =>
       mergeStorefrontCalls({
-        cities: catalogCities,
+        cities,
         demand,
         products,
         revenueRows,
       }),
-    [catalogCities, demand, products, revenueRows],
+    [cities, demand, products, revenueRows],
   );
 
   const [filterCategory, setFilterCategory] = useState<string>("ALL");

@@ -194,7 +194,7 @@ function RequirementsTree({ data, density }: { data: Record<string, unknown>; de
             const isPayTo = key === "payTo" || key === "payToAddress";
             const isNetwork = key === "network";
 
-            let display = typeof value === "object" ? JSON.stringify(value, null, 2) : String(value);
+            const display = typeof value === "object" ? JSON.stringify(value, null, 2) : String(value);
             let color = "var(--color-text)";
             let extra = "";
 

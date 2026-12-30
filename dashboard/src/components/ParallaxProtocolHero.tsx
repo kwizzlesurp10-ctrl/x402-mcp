@@ -151,10 +151,10 @@ export function ParallaxProtocolHero({ telemetry }: { telemetry: TelemetryRespon
               </div>
             </div>
             <div style={{ fontSize: "22px", fontWeight: 700, color: "#10B981", fontFamily: "var(--font-mono, monospace)" }}>
-              ${telemetry ? telemetry.total_volume_usdc.toFixed(4) : "0.0000"}
+              {telemetry ? `$${telemetry.total_volume_usdc.toFixed(4)}` : "—"}
             </div>
             <div style={{ fontSize: "12px", color: "#6B7280", marginTop: "2px" }}>
-              {telemetry ? telemetry.total_transactions : 0} settled transactions
+              {telemetry ? `${telemetry.total_transactions} settled transactions` : "Live telemetry pending"}
             </div>
           </div>
         </div>

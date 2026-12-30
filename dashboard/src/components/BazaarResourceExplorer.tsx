@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type CityCatalogItem, type DemandReport, type LedgerRow, type SwarmProduct } from "../api/client";
-import { demoCities } from "../fixtures/demo";
 import { buildBazaarCatalog, DEFAULT_PAY_TO, type BazaarEntry } from "../utils/storefront";
 
 /** Public storefront — never window.location (Mission Control SPA is not the API). */
@@ -10,7 +9,6 @@ const STOREFRONT_BASE = (
 
 type Props = {
   density: string;
-  demo?: boolean;
   products?: SwarmProduct[];
   revenueRows?: LedgerRow[];
   payTo?: string;
@@ -18,7 +16,6 @@ type Props = {
 
 export function BazaarResourceExplorer({
   density,
-  demo = false,
   products = [],
   revenueRows = [],
   payTo = DEFAULT_PAY_TO,
@@ -31,11 +28,6 @@ export function BazaarResourceExplorer({
   const [probing, setProbing] = useState(false);
 
   useEffect(() => {
-    if (demo) {
-      setCities(demoCities);
-      setDemand(null);
-      return;
-    }
     let cancelled = false;
     void (async () => {
       try {
@@ -54,28 +46,28 @@ export function BazaarResourceExplorer({
     return () => {
       cancelled = true;
     };
-  }, [demo]);
+  }, []);
 
   const entries = useMemo(
     () =>
       buildBazaarCatalog({
-        cities: demo ? demoCities : cities,
+        cities,
         demand,
         products,
         revenueRows,
       }),
-    [cities, demand, demo, products, revenueRows],
+    [cities, demand, products, revenueRows],
   );
 
-  useEffect(() => {
-    if (entries.length === 0) return;
-    if (!entries.some((e) => e.id === selectedProductId)) {
-      setSelectedProductId(entries[0].id);
-    }
-  }, [entries, selectedProductId]);
+  const effectiveSelectedId =
+    entries.length === 0
+      ? selectedProductId
+      : entries.some((e) => e.id === selectedProductId)
+        ? selectedProductId
+        : entries[0].id;
 
-  const selectedProduct: BazaarEntry =
-    entries.find((e) => e.id === selectedProductId) ?? entries[0];
+  const selectedProduct: BazaarEntry | undefined =
+    entries.find((e) => e.id === effectiveSelectedId) ?? entries[0];
 
   const handleProbe = useCallback(async () => {
     if (!selectedProduct) return;
@@ -213,8 +205,7 @@ export function BazaarResourceExplorer({
           <button
             type="button"
             onClick={() => void handleProbe()}
-            disabled={probing || demo}
-            title={demo ? "Disable Demo to probe the live storefront" : undefined}
+            disabled={probing}
             style={{
               padding: "6px 12px",
               borderRadius: "6px",
@@ -223,8 +214,7 @@ export function BazaarResourceExplorer({
               color: "#05070E",
               fontWeight: 600,
               fontSize: "11px",
-              cursor: probing || demo ? "not-allowed" : "pointer",
-              opacity: demo ? 0.5 : 1,
+              cursor: probing ? "not-allowed" : "pointer",
               flexShrink: 0,
             }}
           >

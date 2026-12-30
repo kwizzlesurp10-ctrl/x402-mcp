@@ -6,9 +6,11 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import secrets
 import time
 import uuid
+from urllib.parse import parse_qs, unquote, urlparse
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Mapping
@@ -503,6 +505,94 @@ def _skill_bindings() -> dict[str, SkillBinding]:
         execute=_catalog_execute,
     )
 
+    async def _agent_card_execute(_inp: dict[str, Any]) -> dict[str, Any]:
+        from app import agent_surface
+
+        card = agent_surface.agent_card()
+        return {
+            "name": card.get("name"),
+            "description": card.get("description"),
+            "version": card.get("version"),
+            "protocolVersion": card.get("protocolVersion"),
+            "url": card.get("url"),
+            "skill_count": len(card.get("skills") or []),
+            "skills": [
+                {"id": s.get("id"), "name": s.get("name")}
+                for s in (card.get("skills") or [])
+            ],
+            "links": card.get("links") or {},
+        }
+
+    bindings["x402-agent-card"] = SkillBinding(
+        skill_id="x402-agent-card",
+        product_id="x402-agent-card",
+        price_usdc=None,
+        build_payment_header=None,
+        verify_and_settle=None,
+        validate_input=lambda _inp: None,
+        execute=_agent_card_execute,
+    )
+
+    async def _city_sample_execute(inp: dict[str, Any]) -> dict[str, Any]:
+        from app.city_compliance import degraded
+
+        code = str(inp.get("city_code") or "mn").strip().lower()
+        if code not in registry.CITIES:
+            code = "mn"
+        mod = registry.get_city(code)
+        spec = mod.SPEC
+        try:
+            raw = await mod.check_property(spec.sample_address)
+            report = publish.prepare_city_report(
+                raw, spec=spec, address_fallback=spec.sample_address
+            )
+        except Exception:  # noqa: BLE001
+            log.warning("a2a city sample upstream failed code=%s", code, exc_info=True)
+            report = publish.prepare_city_report(
+                degraded.upstream_unavailable_report(spec, spec.sample_address),
+                spec=spec,
+                address_fallback=spec.sample_address,
+            )
+        report["sample"] = True
+        return report
+
+    def _city_sample_validate(inp: dict[str, Any]) -> str | None:
+        code = str(inp.get("city_code") or "mn").strip().lower()
+        if code not in registry.CITIES:
+            return f"city_code must be one of {sorted(registry.CITIES)}"
+        return None
+
+    bindings["us-city-property-check-sample"] = SkillBinding(
+        skill_id="us-city-property-check-sample",
+        product_id="us-city-property-check-sample",
+        price_usdc=None,
+        build_payment_header=None,
+        verify_and_settle=None,
+        validate_input=_city_sample_validate,
+        execute=_city_sample_execute,
+    )
+
+    async def _mailrail_execute(_inp: dict[str, Any]) -> dict[str, Any]:
+        from app import mailrail
+
+        return {
+            "service": "mailrail-postmaster",
+            "inbox": settings.mailrail_from_address,
+            "enabled": settings.mailrail_enabled,
+            "provider": settings.mailrail_provider,
+            "stats": mailrail.get_mailrail_stats(),
+        }
+
+    bindings["mailrail-postmaster"] = SkillBinding(
+        skill_id="mailrail-postmaster",
+        product_id="mailrail-postmaster",
+        price_usdc=None,
+        build_payment_header=None,
+        verify_and_settle=None,
+        validate_input=lambda _inp: None,
+        execute=_mailrail_execute,
+    )
+
     async def _diligence_execute(inp: dict[str, Any]) -> dict[str, Any]:
         body = diligence_pack.DiligencePackRequest.model_validate(inp)
         return await diligence_pack.build_pack(body, payment_settled=True)
@@ -758,6 +848,205 @@ def _resolve_city_network_alias(
     return target, rest, None
 
 
+_TX_HASH_RE = re.compile(r"\b0x[0-9a-fA-F]{64}\b")
+_CITY_PARAM_RE = re.compile(r"\bcity(?:_code)?\s*=\s*([a-z]{2,8})\b", re.IGNORECASE)
+_CITY_PATH_RE = re.compile(r"/us/([a-z]{2,8})/property-check(?:/sample)?", re.IGNORECASE)
+_ADDRESS_FOR_RE = re.compile(
+    r"\bfor\s+([0-9][^()?\n]{2,110}?)(?:\s+in\s+[A-Za-z .]+|\s*\(|$)",
+    re.IGNORECASE,
+)
+_PLACEHOLDER_TX_HASH = "0x" + ("0" * 63) + "1"
+
+_CITY_NAME_ALIASES: dict[str, str] = {
+    "minneapolis": "mn",
+    "seattle": "sea",
+    "new york city": "nyc",
+    "new york": "nyc",
+    "nyc": "nyc",
+    "chicago": "chi",
+    "denver": "den",
+    "san francisco": "sf",
+    "los angeles": "lax",
+    "boston": "bos",
+    "philadelphia": "phi",
+    "philly": "phi",
+    "orlando": "orl",
+    "new orleans": "nola",
+    "nola": "nola",
+    "montgomery county": "moco",
+    "moco": "moco",
+    "gainesville": "gain",
+    "kansas city": "kc",
+    "austin": "atx",
+    "nashville": "bna",
+    "san diego": "sd",
+}
+
+
+def _part_kind(part: Mapping[str, Any]) -> str:
+    return str(part.get("kind") or part.get("type") or "").strip().lower()
+
+
+def _extract_city_code_from_text(text: str) -> str | None:
+    low = text.lower()
+    m = _CITY_PATH_RE.search(low)
+    if m:
+        return m.group(1).lower()
+    m = _CITY_PARAM_RE.search(low)
+    if m:
+        return m.group(1).lower()
+    if "/mn/property-check" in low:
+        return "mn"
+    for alias, code in sorted(_CITY_NAME_ALIASES.items(), key=lambda kv: -len(kv[0])):
+        if re.search(rf"\b{re.escape(alias)}\b", low):
+            return code
+    return None
+
+
+def _extract_address_from_text(text: str, city_code: str) -> str:
+    # Check URL query parameter first (?address=...)
+    url_m = re.search(r"https?://\S+", text)
+    if url_m:
+        qs = parse_qs(urlparse(url_m.group(0)).query)
+        addr_vals = qs.get("address")
+        if addr_vals and addr_vals[0].strip() and not addr_vals[0].startswith("{"):
+            return unquote(addr_vals[0]).strip()[:120]
+    m = _ADDRESS_FOR_RE.search(text)
+    if m:
+        candidate = m.group(1).strip().rstrip(".,;:")
+        if candidate and not candidate.startswith("{"):
+            return candidate[:120]
+    from app.city_compliance import registry
+
+    if city_code in registry.CITIES:
+        return registry.get_city(city_code).SPEC.sample_address
+    return "1700 Penn Ave N"
+
+
+def _infer_skill_from_text(text: str) -> tuple[str | None, dict[str, Any]]:
+    """Infer an A2A skillId and structured input from a standard natural-language TextPart.
+
+    Standard A2A 0.3 clients and automated checkers (such as SealKeeperBot) send
+    a skill's example prompt or "What can you do?" as plain text without custom
+    `message.metadata.skillId`. Structured callers with explicit `skillId` never
+    reach this fallback.
+    """
+    cleaned = text.strip()
+    if not cleaned:
+        return None, {}
+    low = cleaned.lower()
+
+    # 1. Free discovery / agent card / general capability inquiry
+    if any(
+        k in low
+        for k in (
+            "what can you do",
+            "agent identity card",
+            "capability manifest",
+            "agent-card.json",
+            "capabilities",
+        )
+    ):
+        return "x402-agent-card", {}
+
+    # 2. Free city catalog
+    if any(
+        k in low
+        for k in (
+            "list all us city",
+            "list supported us cities",
+            "which cities support",
+            "/us/cities",
+            "compliance catalog",
+        )
+    ):
+        return "us-cities-catalog", {}
+
+    # 3. Free city sample compliance report
+    if "/property-check/sample" in low or "sample compliance report" in low or "free sample" in low:
+        code = _extract_city_code_from_text(cleaned) or "mn"
+        return "us-city-property-check-sample", {"city_code": code}
+
+    # 4. Free MailRail postmaster status
+    if "mailrail" in low or "inbound agent correspondence" in low:
+        return "mailrail-postmaster", {}
+
+    # 5. Paid Base transaction decision
+    if any(
+        k in low
+        for k in (
+            "should i submit my transaction",
+            "/base/tx-decision",
+            "tx-decision",
+            "tx decision",
+            "submit my transaction now or wait",
+        )
+    ):
+        gas = "usdc"
+        urgency = "flexible"
+        url_m = re.search(r"https?://\S+", cleaned)
+        if url_m:
+            qs = parse_qs(urlparse(url_m.group(0)).query)
+            if qs.get("gas"):
+                gas = qs["gas"][0]
+            if qs.get("urgency"):
+                urgency = qs["urgency"][0]
+        return "base-tx-decision", {"gas": gas, "urgency": urgency}
+
+    # 6. Paid Base transaction finality check
+    if "finality" in low or "/base/finality-check" in low:
+        tx_m = _TX_HASH_RE.search(cleaned)
+        tx_hash = tx_m.group(0) if tx_m else _PLACEHOLDER_TX_HASH
+        return "base-finality-check", {"tx": tx_hash}
+
+    # 7. Paid multi-city rental diligence pack
+    if any(
+        k in low
+        for k in (
+            "/tasks/us-rental-diligence",
+            "diligence pack",
+            "two cities",
+            "mn + sea",
+            "rental addresses in one paid pack",
+        )
+    ):
+        return "us-rental-diligence-pack", {
+            "properties": [
+                {"city_code": "mn", "address": "1700 Penn Ave N"},
+                {"city_code": "sea", "address": "1531 BELMONT AVE"},
+            ]
+        }
+
+    # 8. Paid property due diligence agent
+    if "property due diligence" in low or "/agent/property-due-diligence" in low:
+        code = _extract_city_code_from_text(cleaned) or "mn"
+        addr = _extract_address_from_text(cleaned, code)
+        return "property-due-diligence-agent", {"city_code": code, "address": addr}
+
+    # 9. Paid per-city property compliance checks (all 17 US jurisdictions)
+    city_code = _extract_city_code_from_text(cleaned)
+    if city_code and any(
+        k in low
+        for k in (
+            "compliance",
+            "rental",
+            "license",
+            "violation",
+            "property-check",
+            "property check",
+            "permit",
+            "str ",
+            "housing",
+            "code enforcement",
+        )
+    ):
+        addr = _extract_address_from_text(cleaned, city_code)
+        return f"property-check-{city_code}", {"address": addr}
+
+    # 10. Generic non-empty natural-language fallback → agent capability card
+    return "x402-agent-card", {}
+
+
 def _resolve_skill_id(message: dict[str, Any]) -> tuple[str | None, dict[str, Any]]:
     meta = message.get("metadata") or {}
     skill_id = meta.get("skillId") or meta.get("skill_id")
@@ -768,7 +1057,7 @@ def _resolve_skill_id(message: dict[str, Any]) -> tuple[str | None, dict[str, An
         skill_input = {}
 
     for part in message.get("parts") or []:
-        if part.get("kind") != "data":
+        if _part_kind(part) != "data":
             continue
         data = part.get("data")
         if not isinstance(data, dict):
@@ -781,24 +1070,34 @@ def _resolve_skill_id(message: dict[str, Any]) -> tuple[str | None, dict[str, An
             skill_input = {**skill_input, **data}
         break
 
+    plain_texts: list[str] = []
     for part in message.get("parts") or []:
-        if part.get("kind") != "text":
+        if _part_kind(part) != "text":
             continue
         text = (part.get("text") or "").strip()
-        if not text.startswith("{"):
+        if not text:
             continue
-        try:
-            parsed = json.loads(text)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(parsed, dict):
-            skill_id = skill_id or parsed.get("skillId") or parsed.get("skill_id")
-            nested = parsed.get("input")
-            if isinstance(nested, dict):
-                skill_input = {**skill_input, **nested}
-            else:
-                skill_input = {**skill_input, **parsed}
-        break
+        if text.startswith("{"):
+            try:
+                parsed = json.loads(text)
+            except json.JSONDecodeError:
+                plain_texts.append(text)
+                continue
+            if isinstance(parsed, dict):
+                skill_id = skill_id or parsed.get("skillId") or parsed.get("skill_id")
+                nested = parsed.get("input")
+                if isinstance(nested, dict):
+                    skill_input = {**skill_input, **nested}
+                else:
+                    skill_input = {**skill_input, **parsed}
+                break
+        plain_texts.append(text)
+
+    if not skill_id and plain_texts:
+        inferred_id, inferred_input = _infer_skill_from_text(" ".join(plain_texts))
+        if inferred_id:
+            skill_id = inferred_id
+            skill_input = {**inferred_input, **skill_input}
 
     return skill_id, skill_input
 
@@ -819,6 +1118,7 @@ def _normalize_method(method: str) -> str | None:
     aliases = {
         "SendMessage": "message/send",
         "message/send": "message/send",
+        "tasks/send": "message/send",
         "GetTask": "tasks/get",
         "tasks/get": "tasks/get",
         "CancelTask": "tasks/cancel",
@@ -962,7 +1262,29 @@ async def _message_send(
     if binding.price_usdc is None:
         result = await binding.execute(skill_input)
         tid = uuid.uuid4().hex
-        msg = _agent_message("Skill completed.", {})
+        summary_text = f"Completed skill '{skill_id}'."
+        if skill_id == "us-cities-catalog":
+            cities_list = result.get("cities") or []
+            summary_text = (
+                f"US City Open-Data Compliance Network supports {len(cities_list)} jurisdictions "
+                f"at $0.01 USDC on Base (eip155:8453). Catalog: {result.get('catalog_url')}."
+            )
+        elif skill_id == "x402-agent-card":
+            summary_text = (
+                f"{result.get('name')} ({result.get('skill_count')} A2A skills) — "
+                f"{result.get('description')}"
+            )
+        elif skill_id == "us-city-property-check-sample":
+            summary_text = (
+                f"Free sample compliance report for {result.get('city', skill_input.get('city_code', 'mn'))}: "
+                f"verdict={result.get('compliance_verdict', 'available')}."
+            )
+        elif skill_id == "mailrail-postmaster":
+            summary_text = (
+                f"MailRail postmaster active on {result.get('inbox')} "
+                f"(provider={result.get('provider')})."
+            )
+        msg = _agent_message(summary_text, {})
         task = _task_dict(
             task_id=tid,
             state="completed",
