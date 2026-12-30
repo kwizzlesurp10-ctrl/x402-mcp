@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1020">
+<meta name="base:app_id" content="6a7018e2a8c4f2b6db3b3e71">
+<title>Yes or no — city property check</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    background: #0b1020;
+    color: #e7ecf5;
+    line-height: 1.45;
+  }
+  main { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  h1 { font-size: 1.6rem; line-height: 1.2; margin: 0.25rem 0 0.5rem; }
+  p { margin: 0.4rem 0; }
+  a { color: #86efac; }
+  a:focus-visible, button:focus-visible, input:focus-visible, .choice input:focus-visible + span {
+    outline: 2px solid #4ade80;
+    outline-offset: 2px;
+  }
+  .muted { color: #9aa6bd; }
+  nav { display: flex; gap: 1rem; margin: 0.75rem 0 1.25rem; }
+  fieldset { border: 1px solid #243049; border-radius: 8px; margin: 0 0 1rem; padding: 0.75rem; }
+  legend { padding: 0 0.25rem; }
+  label { display: block; margin: 0.75rem 0 0.25rem; font-weight: 600; }
+  input[type="text"] {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.5rem 0.7rem;
+    border-radius: 8px;
+    border: 1px solid #243049;
+    background: #12182a;
+    color: inherit;
+    font: inherit;
+  }
+  .choices { display: flex; flex-direction: column; gap: 0.4rem; }
+  .choice {
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-start;
+    min-height: 44px;
+    padding: 0.45rem 0.2rem;
+  }
+  .choice span { display: block; }
+  button {
+    min-height: 44px;
+    padding: 0.5rem 0.9rem;
+    border-radius: 8px;
+    border: 1px solid #243049;
+    background: #12182a;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  button.primary { background: #14532d; border-color: #166534; }
+  button:disabled { opacity: 0.55; cursor: not-allowed; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+  #error { color: #fecaca; }
+  #answer {
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    margin: 0.5rem 0;
+  }
+  #answer.yes { color: #4ade80; }
+  #answer.no { color: #fbbf24; }
+  #answer.unknown { color: #9aa6bd; }
+  .panel {
+    border: 1px solid #243049;
+    border-radius: 8px;
+    padding: 0.9rem;
+    margin-top: 1rem;
+  }
+  code { word-break: break-all; font-family: ui-monospace, monospace; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<main>
+  <p class="muted">US City Open-Data Compliance</p>
+  <h1>Yes or no, on a property in a listed city</h1>
+  <p>Pick a city and a question that city's open data can answer. You pay that city's x402 fee in USDC on Base. This page adds no fee on top.</p>
+  <nav>
+    <a href="/agents">Agent marketplace</a>
+    <a href="/us/cities">City list (free)</a>
+  </nav>
+
+  <form id="ask">
+    <fieldset>
+      <legend>City</legend>
+      <div id="cities" class="choices" role="radiogroup" aria-label="City">Loading cities…</div>
+    </fieldset>
+
+    <label for="address">Street address in that city</label>
+    <input id="address" name="address" type="text" required maxlength="120" autocomplete="street-address" spellcheck="false">
+    <p id="sample-note" class="muted"></p>
+
+    <fieldset>
+      <legend>Question</legend>
+      <div id="questions" class="choices" role="radiogroup" aria-label="Question"></div>
+    </fieldset>
+
+    <p id="fee" class="muted"></p>
+    <div class="actions">
+      <button type="button" id="preview">Preview the free sample</button>
+      <button type="submit" class="primary" id="pay">Get the price, then sign</button>
+    </div>
+  </form>
+
+  <div id="confirm" class="panel" hidden>
+    <p>The city is asking for <strong id="confirm-amount"></strong> on Base, paid to</p>
+    <p><code id="confirm-payto"></code></p>
+    <p class="muted">That is the x402 call fee. This page does not add a charge. Signing authorizes that USDC transfer from your wallet. Rejecting the wallet prompt charges nothing.</p>
+    <div class="actions">
+      <button type="button" class="primary" id="sign">Sign and get yes or no</button>
+      <button type="button" id="cancel">Cancel</button>
+    </div>
+  </div>
+
+  <p id="status" role="status"></p>
+  <p id="error" role="alert"></p>
+
+  <section id="result" class="panel" hidden aria-live="polite">
+    <p id="result-kicker" class="muted"></p>
+    <p id="answer"></p>
+    <p id="because"></p>
+    <p id="meta" class="muted"></p>
+  </section>
+</main>
+<script>
+(function () {
+  const citiesEl = document.getElementById("cities");
+  const questionsEl = document.getElementById("questions");
+  const addressEl = document.getElementById("address");
+  const sampleNote = document.getElementById("sample-note");
+  const feeEl = document.getElementById("fee");
+  const statusEl = document.getElementById("status");
+  const errorEl = document.getElementById("error");
+  const resultEl = document.getElementById("result");
+  const confirmEl = document.getElementById("confirm");
+  const form = document.getElementById("ask");
+  let cities = [];
+  let pending = null;
+
+  function setError(msg) { errorEl.textContent = msg || ""; }
+  function setStatus(msg) { statusEl.textContent = msg || ""; }
+
+  function selectedCity() {
+    const picked = document.querySelector('input[name="city"]:checked');
+    return cities.find((c) => c.code === (picked && picked.value)) || null;
+  }
+
+  function selectedQuestion() {
+    const picked = document.querySelector('input[name="question"]:checked');
+    return picked ? picked.value : "";
+  }
+
+  function priceToAtomic(price) {
+    const s = String(price).trim().replace(/^\$/, "");
+    if (!/^\d+(\.\d{1,6})?$/.test(s)) throw new Error("City price is not a USDC amount.");
+    const parts = s.split(".");
+    const whole = parts[0];
+    const frac = (parts[1] || "").padEnd(6, "0").slice(0, 6);
+    return BigInt(whole) * 1000000n + BigInt(frac);
+  }
+
+  function formatUsdc(atomic) {
+    const v = BigInt(atomic);
+    const whole = v / 1000000n;
+    const frac = (v % 1000000n).toString().padStart(6, "0").replace(/0+$/, "");
+    return frac ? whole + "." + frac + " USDC" : whole + " USDC";
+  }
+
+  function renderQuestions(city) {
+    questionsEl.replaceChildren();
+    const rows = (city && city.questions) || [];
+    if (!rows.length) {
+      const p = document.createElement("p");
+      p.className = "muted";
+      p.textContent = "This city has no yes/no question the property check can answer.";
+      questionsEl.appendChild(p);
+      return;
+    }
+    rows.forEach((q, i) => {
+      const label = document.createElement("label");
+      label.className = "choice";
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "question";
+      input.value = q.id;
+      input.checked = i === 0;
+      const span = document.createElement("span");
+      span.textContent = q.prompt;
+      label.append(input, span);
+      questionsEl.appendChild(label);
+    });
+  }
+
+  function renderCity(city) {
+    if (!city) return;
+    addressEl.placeholder = city.sample_address || "";
+    sampleNote.textContent = city.sample_address
+      ? "Free preview uses the fixed sample address (" + city.sample_address + "), not whatever you type here."
+      : "";
+    feeEl.textContent = city.price
+      ? "Paid check: " + String(city.price).replace(/^\$/, "") + " USDC on " + (city.network || "Base") + ". No added fee."
+      : "";
+    renderQuestions(city);
+    confirmEl.hidden = true;
+    pending = null;
+  }
+
+  function renderCities(list) {
+    citiesEl.replaceChildren();
+    list.forEach((city, i) => {
+      const label = document.createElement("label");
+      label.className = "choice";
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "city";
+      input.value = city.code;
+      input.checked = i === 0;
+      input.addEventListener("change", () => renderCity(selectedCity()));
+      const span = document.createElement("span");
+      const title = document.createElement("strong");
+      title.textContent = city.name + ", " + city.state;
+      const detail = document.createElement("span");
+      detail.className = "muted";
+      detail.textContent = " " + (city.service_name || city.code);
+      span.append(title, detail);
+      label.append(input, span);
+      citiesEl.appendChild(label);
+    });
+    renderCity(list[0]);
+  }
+
+  function showAnswer(payload, kicker) {
+    const answer = payload.answer || "unknown";
+    const node = document.getElementById("answer");
+    node.className = answer;
+    node.textContent = answer === "yes" ? "YES" : answer === "no" ? "NO" : "CANNOT SAY";
+    document.getElementById("result-kicker").textContent = kicker || payload.prompt || "";
+    document.getElementById("because").textContent = payload.because || "";
+    const bits = [];
+    if (payload.data_as_of) bits.push("Data as of " + payload.data_as_of);
+    if (payload.confidence) bits.push("confidence " + payload.confidence);
+    const meta = document.getElementById("meta");
+    meta.replaceChildren();
+    if (bits.length) meta.append(document.createTextNode(bits.join(" · ")));
+    if (payload.coverage_note) {
+      meta.append(document.createTextNode((bits.length ? " " : "") + payload.coverage_note));
+    }
+    if (typeof payload.source_url === "string" && /^https?:\/\//.test(payload.source_url)) {
+      meta.append(document.createTextNode(bits.length || payload.coverage_note ? " " : ""));
+      const a = document.createElement("a");
+      a.href = payload.source_url;
+      a.textContent = "Source";
+      meta.append(a);
+    }
+    resultEl.hidden = false;
+  }
+
+  async function interpret(question, report) {
+    const res = await fetch("/lookup/answer", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question: question, report: report }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || "Could not read a yes or no from that report.");
+    return body;
+  }
+
+  function bytesToB64(text) {
+    const bytes = new TextEncoder().encode(text);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function randomNonce() {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    return "0x" + Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  async function ensureBase() {
+    if (!window.ethereum) {
+      throw new Error("No browser wallet. Install Coinbase Wallet or MetaMask, then try again.");
+    }
+    const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+    const from = accounts && accounts[0];
+    if (!from) throw new Error("The wallet did not return an account.");
+    try {
+      await window.ethereum.request({
+        method: "wallet_switchEthereumChain",
+        params: [{ chainId: "0x2105" }],
+      });
+    } catch (err) {
+      if (err && err.code === 4902) {
+        await window.ethereum.request({
+          method: "wallet_addEthereumChain",
+          params: [{
+            chainId: "0x2105",
+            chainName: "Base",
+            nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+            rpcUrls: ["https://mainnet.base.org"],
+            blockExplorerUrls: ["https://basescan.org"],
+          }],
+        });
+      } else {
+        throw err;
+      }
+    }
+    return from;
+  }
+
+  async function signChallenge(from, challenge, accept) {
+    const extra = accept.extra || {};
+    if (!extra.name || !extra.version) {
+      throw new Error("Payment challenge has no USDC domain. Not signing.");
+    }
+    if (accept.network !== "eip155:8453") {
+      throw new Error("Refusing to sign: network is " + accept.network + ", not Base.");
+    }
+    const now = Math.floor(Date.now() / 1000);
+    const timeout = Number(accept.maxTimeoutSeconds || 300);
+    const authorization = {
+      from: from,
+      to: accept.payTo,
+      value: String(accept.amount),
+      validAfter: "0",
+      validBefore: String(now + timeout),
+      nonce: randomNonce(),
+    };
+    const typed = {
+      types: {
+        EIP712Domain: [
+          { name: "name", type: "string" },
+          { name: "version", type: "string" },
+          { name: "chainId", type: "uint256" },
+          { name: "verifyingContract", type: "address" },
+        ],
+        TransferWithAuthorization: [
+          { name: "from", type: "address" },
+          { name: "to", type: "address" },
+          { name: "value", type: "uint256" },
+          { name: "validAfter", type: "uint256" },
+          { name: "validBefore", type: "uint256" },
+          { name: "nonce", type: "bytes32" },
+        ],
+      },
+      primaryType: "TransferWithAuthorization",
+      domain: {
+        name: extra.name,
+        version: extra.version,
+        chainId: 8453,
+        verifyingContract: accept.asset,
+      },
+      message: authorization,
+    };
+    const signature = await window.ethereum.request({
+      method: "eth_signTypedData_v4",
+      params: [from, JSON.stringify(typed)],
+    });
+    return bytesToB64(JSON.stringify({
+      x402Version: 2,
+      resource: challenge.resource || undefined,
+      accepted: accept,
+      extensions: challenge.extensions || undefined,
+      payload: { signature: signature, authorization: authorization },
+    }));
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    setError("");
+    resultEl.hidden = true;
+    confirmEl.hidden = true;
+    pending = null;
+    const city = selectedCity();
+    const question = selectedQuestion();
+    const address = addressEl.value.trim();
+    if (!city) { setError("Pick a city."); return; }
+    if (!question) { setError("This city has no question to ask."); return; }
+    if (!address || address.length > 120) {
+      setError("Address must be 1–120 characters.");
+      return;
+    }
+    setStatus("Asking the city what this check costs…");
+    try {
+      const url = "/us/" + encodeURIComponent(city.code) + "/property-check?address=" + encodeURIComponent(address);
+      const res = await fetch(url);
+      if (res.status !== 402) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.detail || body.error || "Expected a payment challenge, got " + res.status + ".");
+      }
+      const header = res.headers.get("payment-required");
+      if (!header) throw new Error("The city did not return a payment challenge.");
+      const challenge = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(header), (c) => c.charCodeAt(0))));
+      const accept = (challenge.accepts || []).find((row) => row.network === "eip155:8453") || (challenge.accepts || [])[0];
+      if (!accept) throw new Error("The payment challenge has nothing to accept.");
+      const expected = priceToAtomic(city.price);
+      if (BigInt(accept.amount) !== expected) {
+        throw new Error("Refusing to sign: challenge wants " + accept.amount + " atomic units, catalog says " + expected + ".");
+      }
+      pending = { url: url, question: question, challenge: challenge, accept: accept, city: city };
+      document.getElementById("confirm-amount").textContent = formatUsdc(accept.amount);
+      document.getElementById("confirm-payto").textContent = accept.payTo || "";
+      confirmEl.hidden = false;
+      setStatus("Check the amount and the payee, then sign. Nothing is charged until you approve the wallet prompt.");
+    } catch (err) {
+      setStatus("");
+      setError(err && err.message ? err.message : "Could not read the payment challenge.");
+    }
+  });
+
+  document.getElementById("cancel").addEventListener("click", () => {
+    pending = null;
+    confirmEl.hidden = true;
+    setStatus("Cancelled. Nothing was signed.");
+  });
+
+  document.getElementById("sign").addEventListener("click", async () => {
+    if (!pending) return;
+    setError("");
+    const job = pending;
+    const button = document.getElementById("sign");
+    button.disabled = true;
+    try {
+      setStatus("Waiting for the wallet…");
+      const from = await ensureBase();
+      const signed = await signChallenge(from, job.challenge, job.accept);
+      setStatus("Payment signed. Asking the city…");
+      const res = await fetch(job.url, { headers: { "PAYMENT-SIGNATURE": signed } });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(body.detail || body.error || "The city returned " + res.status + " after payment.");
+      }
+      const answer = await interpret(job.question, body);
+      const prompt = (job.city.questions || []).find((q) => q.id === job.question);
+      showAnswer(answer, (prompt && prompt.prompt) || answer.prompt);
+      confirmEl.hidden = true;
+      pending = null;
+      setStatus("Paid check finished. Unknown means the report did not support a yes or no.");
+    } catch (err) {
+      const code = err && err.code;
+      setStatus("");
+      setError(code === 4001 ? "Wallet prompt rejected. Nothing was charged." : (err && err.message) || "Payment failed.");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  document.getElementById("preview").addEventListener("click", async () => {
+    setError("");
+    resultEl.hidden = true;
+    const city = selectedCity();
+    const question = selectedQuestion();
+    if (!city || !city.sample_url) { setError("Pick a city."); return; }
+    if (!question) { setError("This city has no question to preview."); return; }
+    setStatus("Loading the free sample…");
+    try {
+      const res = await fetch(city.sample_url);
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.detail || "Sample failed (" + res.status + ").");
+      const report = body.report || body;
+      const answer = await interpret(question, report);
+      showAnswer(answer, "Free sample for " + (body.sample_address || city.sample_address || "the sample address") + ". Not the address in the box unless they match.");
+      setStatus("");
+    } catch (err) {
+      setStatus("");
+      setError(err && err.message ? err.message : "Sample failed.");
+    }
+  });
+
+  fetch("/us/cities")
+    .then((res) => {
+      if (!res.ok) throw new Error("City list returned " + res.status);
+      return res.json();
+    })
+    .then((body) => {
+      cities = Array.isArray(body.cities) ? body.cities : [];
+      if (!cities.length) {
+        citiesEl.textContent = "No cities are listed right now.";
+        return;
+      }
+      renderCities(cities);
+    })
+    .catch((err) => {
+      citiesEl.textContent = "Could not load cities.";
+      setError(err && err.message ? err.message : "Could not load cities.");
+    });
+})();
+</script>
+</body>
+</html>

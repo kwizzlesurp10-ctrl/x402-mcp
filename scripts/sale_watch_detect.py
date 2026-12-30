@@ -18,6 +18,7 @@ class StrangerPayment:
     block: int | None
     product_id: str | None
     source: str
+    source_service: str | None = None
 
 
 def normalize_wallet(addr: str) -> str:
@@ -46,6 +47,7 @@ def strangers_from_transfer_logs(
                 block=block,
                 product_id=None,
                 source="chain",
+                source_service=None,
             )
         )
     return strangers
@@ -128,6 +130,7 @@ def external_sales_from_ledger_rows(
                 block=None,
                 product_id=str(product) if product else None,
                 source="ledger",
+                source_service="x402-mcp.onrender.com",
             )
         )
     return sales
@@ -137,6 +140,8 @@ def merge_stranger_payments(
     chain: list[StrangerPayment],
     ledger: list[StrangerPayment],
 ) -> list[StrangerPayment]:
+    from scripts.payto_shared import infer_source_service
+
     merged: dict[str, StrangerPayment] = {}
     for item in chain:
         merged[item.tx.lower()] = item
@@ -144,14 +149,37 @@ def merge_stranger_payments(
         key = item.tx.lower()
         if key in merged:
             existing = merged[key]
+            product = item.product_id or existing.product_id
+            svc = infer_source_service(
+                item.amount_usdc,
+                product_id=product,
+                in_storefront_ledger=True,
+            )
             merged[key] = StrangerPayment(
                 payer=item.payer,
                 amount_usdc=item.amount_usdc,
                 tx=item.tx,
                 block=existing.block if existing.block is not None else item.block,
-                product_id=item.product_id or existing.product_id,
+                product_id=product,
                 source="chain+ledger",
+                source_service=svc or existing.source_service,
             )
         else:
             merged[key] = item
+    for key, item in list(merged.items()):
+        if item.source_service is not None:
+            continue
+        merged[key] = StrangerPayment(
+            payer=item.payer,
+            amount_usdc=item.amount_usdc,
+            tx=item.tx,
+            block=item.block,
+            product_id=item.product_id,
+            source=item.source,
+            source_service=infer_source_service(
+                item.amount_usdc,
+                product_id=item.product_id,
+                in_storefront_ledger=item.source != "chain",
+            ),
+        )
     return sorted(merged.values(), key=lambda p: p.tx)
