@@ -19,6 +19,8 @@ def test_root_serves_property_lookup_and_ownership_meta() -> None:
     assert response.headers["content-type"].startswith("text/html")
     assert BASE_APP_ID_META in response.text
     assert "Yes or no" in response.text
+    assert 'id="wallet-setup"' in response.text
+    assert "agentcash.dev" in response.text
     assert "x402 // mission control" not in response.text
     assert "content-security-policy" in response.headers
     assert "default-src 'self'" in response.headers["content-security-policy"]

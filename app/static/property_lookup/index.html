@@ -78,6 +78,12 @@
     margin-top: 1rem;
   }
   code { word-break: break-all; font-family: ui-monospace, monospace; font-size: 0.85rem; }
+  #wallet-setup ol { margin: 0.6rem 0 0; padding-left: 1.2rem; }
+  #wallet-setup li { margin: 0.5rem 0; }
+  #wallet-setup summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+  #wallet-setup .actions { margin-top: 0.4rem; }
+  #wallet-setup a.btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0.5rem 0.9rem; border-radius: 8px; border: 1px solid #243049; background: #12182a; color: inherit; text-decoration: none; }
+  #wallet-state.ok { color: #4ade80; }
 </style>
 </head>
 <body>
@@ -89,6 +95,24 @@
     <a href="/agents">Agent marketplace</a>
     <a href="/us/cities">City list (free)</a>
   </nav>
+
+  <details id="wallet-setup" class="panel">
+    <summary>New to paying with a wallet? Get ready in 3 steps <span id="wallet-state" class="muted">&nbsp;</span></summary>
+    <ol>
+      <li><strong>Get a wallet on Base.</strong> This page signs in your browser wallet.
+        <div class="actions">
+          <a class="btn" href="https://www.coinbase.com/wallet" target="_blank" rel="noopener">Get Coinbase Wallet</a>
+          <a class="btn" href="https://metamask.io/download/" target="_blank" rel="noopener">Get MetaMask</a>
+        </div></li>
+      <li><strong>Add a little USDC on Base.</strong> $1 covers about 100 checks at $0.01. Use the Base network only.</li>
+      <li><strong>Come back and press "Get the price, then sign".</strong> You see the exact fee and payee first. Rejecting the wallet prompt charges nothing.</li>
+    </ol>
+    <p class="muted" style="margin-top:0.8rem"><strong>Using an AI agent or the command line instead?</strong> <a href="https://agentcash.dev" target="_blank" rel="noopener">AgentCash</a> is an agent wallet that pays x402 calls for you, with no browser prompt. Paid calls return the live answer; the free sample only shows the response shape.</p>
+    <div class="actions">
+      <button type="button" data-copy="Set up https://agentcash.dev/skill.md">Copy agent prompt</button>
+      <button type="button" data-copy="npx agentcash@latest accounts">Copy CLI command</button>
+    </div>
+  </details>
 
   <form id="ask">
     <fieldset>
@@ -132,6 +156,23 @@
     <p id="meta" class="muted"></p>
   </section>
 </main>
+<script>
+(function () {
+  const box = document.getElementById("wallet-setup");
+  const state = document.getElementById("wallet-state");
+  if (window.ethereum) { state.textContent = "\u2713 Wallet detected"; state.className = "ok"; }
+  else { box.open = true; }
+  box.querySelectorAll("[data-copy]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(b.dataset.copy).then(function () {
+        const t = b.textContent; b.textContent = "Copied \u2713";
+        setTimeout(function () { b.textContent = t; }, 1500);
+      });
+    });
+  });
+})();
+</script>
 <script>
 (function () {
   const citiesEl = document.getElementById("cities");
